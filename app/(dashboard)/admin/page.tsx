@@ -11,6 +11,7 @@ import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { FileText, Zap, CheckCircle, AlertTriangle, Loader2, ChevronRight, Terminal } from "lucide-react";
+import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 
 const PDF_FILES = [
@@ -46,7 +47,7 @@ export default function AdminIngestPage() {
   }, [logLines]);
 
   async function runIngest() {
-    if (!user) { alert("You must be logged in to run ingestion."); return; }
+    if (!user) { toast.error("You must be logged in to run ingestion."); return; }
     setStatus("running");
     setLogLines(["▶ Starting real PDF ingestion pipeline…", "   This takes 2–4 minutes (7 PDFs × AI extraction)"]);
     setResult(null);

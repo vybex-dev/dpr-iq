@@ -16,6 +16,7 @@ import { seedNH753BDemoProject } from "@/lib/demo/seedNH753B";
 import { useAppStore } from "@/store";
 import { ProjectCard } from "@/components/projects/ProjectCard";
 import { NewProjectModal } from "@/components/projects/NewProjectModal";
+import { SkeletonCard } from "@/components/ui/Skeleton";
 
 export default function ProjectsPage() {
   const { user } = useAuthContext();
@@ -116,9 +117,10 @@ export default function ProjectsPage() {
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center py-20 text-muted">
-          <Loader2 className="h-5 w-5 animate-spin text-primary mr-2" />
-          <span className="text-xs font-medium">Loading projects…</span>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
         </div>
       ) : filtered.length === 0 ? (
         <motion.div

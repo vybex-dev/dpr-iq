@@ -227,6 +227,56 @@
   color: rgb(var(--foreground));
 }
 
+/* ─── Top-Layer AI Assistant Slide-Over Drawer ──────────────────────────────── */
+dialog.ai-drawer-popover {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(100vw, 460px);
+  border: none;
+  border-left: 1px solid rgb(var(--border));
+  background: rgb(var(--surface));
+  color: rgb(var(--foreground));
+  padding: 0;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.28s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.ai-drawer-popover {
+    transform: translateX(100%);
+  }
+}
+
+dialog.ai-drawer-popover:is(:popover-open, .\:popover-open):where(:not([data-closing])) {
+  display: flex;
+  flex-direction: column;
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateX(0);
+
+    @starting-style {
+      transform: translateX(100%);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.ai-drawer-popover {
+    transition-duration: 0.1s;
+  }
+}
+
 /* ─── Print / PDF Export ─────────────────────────────────────────────────────── */
 @media print {
   aside,

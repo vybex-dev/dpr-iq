@@ -11,6 +11,7 @@ import {
   Loader2,
   AlertTriangle,
   Sparkles,
+  Map as MapIcon,
 } from "lucide-react";
 import { useAuthContext } from "@/components/providers/AuthProvider";
 import {
@@ -21,6 +22,7 @@ import {
 import { deleteStorageFile } from "@/lib/firebase/storage";
 import { UploadZone } from "@/components/documents/UploadZone";
 import { DocumentList } from "@/components/documents/DocumentList";
+import { AlignmentMap } from "@/components/map/AlignmentMap";
 import type { Project, ProjectDocument } from "@/lib/types";
 
 export default function ProjectDetailPage() {
@@ -31,6 +33,7 @@ export default function ProjectDetailPage() {
   const [project, setProject] = useState<Project | null>(null);
   const [documents, setDocuments] = useState<ProjectDocument[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<"documents" | "map">("documents");
 
   useEffect(() => {
     if (!user || !projectId) return;
@@ -197,28 +200,70 @@ export default function ProjectDetailPage() {
         </div>
       </div>
 
-      {/* Upload & Document List */}
-      <div className="space-y-4">
-        <h2 className="text-base font-semibold text-foreground">
-          Upload & Parse DPR Documents
-        </h2>
-        <UploadZone
-          projectId={project.id}
-          onDocumentAdded={handleDocAdded}
-          onDocumentUpdated={handleDocUpdated}
-        />
+      {/* Tab Switcher */}
+      <div
+        role="tablist"
+        aria-label="Project sections"
+        className="inline-flex items-center gap-1 rounded-xl border border-border bg-surface-2 p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "documents"}
+          onClick={() => setActiveTab("documents")}
+          className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === "documents"
+              ? "bg-surface text-foreground shadow-sm"
+              : "text-muted hover:text-foreground"
+          }`}
+        >
+          <FileText className="h-3.5 w-3.5 text-primary" />
+          Documents ({documents.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "map"}
+          onClick={() => setActiveTab("map")}
+          className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === "map"
+              ? "bg-surface text-foreground shadow-sm"
+              : "text-muted hover:text-foreground"
+          }`}
+        >
+          <MapIcon className="h-3.5 w-3.5 text-primary" />
+          Map View
+        </button>
       </div>
 
-      <div className="space-y-3">
-        <h2 className="text-base font-semibold text-foreground">
-          Project Documents ({documents.length})
-        </h2>
-        <DocumentList
-          documents={documents}
-          onDelete={handleDocDelete}
-          onUpdated={handleDocUpdated}
-        />
-      </div>
+      {activeTab === "map" ? (
+        <AlignmentMap projectId={project.id} />
+      ) : (
+        <>
+          {/* Upload & Document List */}
+          <div className="space-y-4">
+            <h2 className="text-base font-semibold text-foreground">
+              Upload & Parse DPR Documents
+            </h2>
+            <UploadZone
+              projectId={project.id}
+              onDocumentAdded={handleDocAdded}
+              onDocumentUpdated={handleDocUpdated}
+            />
+          </div>
+
+          <div className="space-y-3">
+            <h2 className="text-base font-semibold text-foreground">
+              Project Documents ({documents.length})
+            </h2>
+            <DocumentList
+              documents={documents}
+              onDelete={handleDocDelete}
+              onUpdated={handleDocUpdated}
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 }

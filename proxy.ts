@@ -6,8 +6,11 @@ const PUBLIC_PATHS = ["/login"];
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Allow public paths always
-  if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
+  // Allow public paths and tokenized shared report links
+  if (
+    PUBLIC_PATHS.some((p) => pathname.startsWith(p)) ||
+    (pathname.startsWith("/reports/") && request.nextUrl.searchParams.has("token"))
+  ) {
     return NextResponse.next();
   }
 

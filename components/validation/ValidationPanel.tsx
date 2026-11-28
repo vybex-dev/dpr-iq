@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
+import { SkeletonCard } from "@/components/ui/Skeleton";
 import { motion } from "framer-motion";
 import {
   Sparkles,
@@ -14,6 +16,7 @@ import {
 import { useAuthContext } from "@/components/providers/AuthProvider";
 import {
   getUserProjects,
+  getProjectDocuments,
   getProjectObservations,
   updateObservationStatus,
 } from "@/lib/firebase/firestore";
@@ -24,6 +27,7 @@ import {
   ObservationCard,
   type ObservationItem,
 } from "./ObservationCard";
+import { EvidenceModal } from "./EvidenceModal";
 import {
   APPLE_SPRING,
   SegmentedControl,
@@ -35,6 +39,7 @@ import type {
   Observation,
   ObservationStatus,
   Project,
+  ProjectDocument,
   Severity,
 } from "@/lib/types";
 
@@ -69,6 +74,8 @@ export function ValidationPanel({ initialProjectId }: ValidationPanelProps) {
   const [storedObservations, setStoredObservations] = useState<Observation[]>(
     []
   );
+  const [projectDocs, setProjectDocs] = useState<ProjectDocument[]>([]);
+  const [evidenceObs, setEvidenceObs] = useState<ObservationItem | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState("");
@@ -106,15 +113,24 @@ export function ValidationPanel({ initialProjectId }: ValidationPanelProps) {
   useEffect(() => {
     if (!user || !selectedProjectId) {
       setStoredObservations([]);
+      setProjectDocs([]);
       return;
     }
     let active = true;
-    getProjectObservations(selectedProjectId, user.uid)
-      .then((obs) => {
-        if (active) setStoredObservations(obs);
+    Promise.all([
+      getProjectObservations(selectedProjectId, user.uid),
+      getProjectDocuments(selectedProjectId, user.uid),
+    ])
+      .then(([obs, docs]) => {
+        if (!active) return;
+        setStoredObservations(obs);
+        setProjectDocs(docs);
       })
       .catch(() => {
-        if (active) setStoredObservations([]);
+        if (active) {
+          setStoredObservations([]);
+          setProjectDocs([]);
+        }
       });
     return () => {
       active = false;
@@ -204,8 +220,25 @@ export function ValidationPanel({ initialProjectId }: ValidationPanelProps) {
   const handleRun = async () => {
     if (!user || !selectedProjectId) return;
     setDocFilter("all");
-    await startValidation(selectedProjectId, user.uid).catch(() => {});
+    toast.info("Running AI validation pipeline…");
+    try {
+      await startValidation(selectedProjectId, user.uid);
+      toast.success("AI validation complete");
+    } catch {
+      toast.error("Validation pipeline failed");
+    }
   };
+
+  useEffect(() => {
+    const onRunShortcut = () => {
+      if (!isRunning && selectedProjectId) {
+        void handleRun();
+      }
+    };
+    window.addEventListener("dpr-iq:run-validation", onRunShortcut);
+    return () =>
+      window.removeEventListener("dpr-iq:run-validation", onRunShortcut);
+  });
 
   const handleStatusChange = async (
     id: string,
@@ -215,13 +248,15 @@ export function ValidationPanel({ initialProjectId }: ValidationPanelProps) {
     setStoredObservations((prev) =>
       prev.map((o) => (o.id === id ? { ...o, status } : o))
     );
+    toast.success(`Observation marked as ${status}`);
   };
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20 text-muted">
-        <Loader2 className="h-5 w-5 animate-spin text-primary mr-2" />
-        <span className="text-xs font-medium">Loading validation workspace…</span>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <SkeletonCard />
+        <SkeletonCard />
+        <SkeletonCard />
       </div>
     );
   }
@@ -421,9 +456,21 @@ export function ValidationPanel({ initialProjectId }: ValidationPanelProps) {
               observation={obs}
               index={idx}
               onStatusChange={handleStatusChange}
+              onJumpToSource={(item) => setEvidenceObs(item)}
             />
           ))}
         </div>
+      )}
+
+      {evidenceObs && (
+        <EvidenceModal
+          observation={evidenceObs}
+          sourceDocument={projectDocs.find(
+            (d) =>
+              d.fileName.toLowerCase() === evidenceObs.sourceDoc.toLowerCase()
+          )}
+          onClose={() => setEvidenceObs(null)}
+        />
       )}
     </div>
   );

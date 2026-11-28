@@ -1,13 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   BarChart3,
+  Check,
   Download,
   FileDown,
+  FileJson,
+  FileSpreadsheet,
   Loader2,
+  Mail,
+  Send,
+  Share2,
   Sparkles,
+  X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { useAuthContext } from "@/components/providers/AuthProvider";
 import {
   getUserProjects,
@@ -17,6 +25,13 @@ import {
   saveGeneratedReport,
 } from "@/lib/firebase/firestore";
 import { ReportViewer } from "@/components/report/ReportViewer";
+import { SkeletonCard } from "@/components/ui/Skeleton";
+import {
+  exportObservationsCSV,
+  exportObservationsExcel,
+  exportReportJSON,
+  exportReportMarkdown,
+} from "@/lib/export/reportExporters";
 import type {
   GeneratedReport,
   Observation,
@@ -34,6 +49,12 @@ export default function ReportsPage() {
   const [report, setReport] = useState<GeneratedReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+
+  const [sharing, setSharing] = useState(false);
+  const [copiedShareUrl, setCopiedShareUrl] = useState<string | null>(null);
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
+  const [emailTo, setEmailTo] = useState("");
+  const [sendingEmail, setSendingEmail] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -78,6 +99,7 @@ export default function ReportsPage() {
         setDocuments(docs);
         setObservations(obs);
         setReport(rep);
+        setCopiedShareUrl(null);
       })
       .catch(() => {});
     return () => {
@@ -116,57 +138,127 @@ export default function ReportsPage() {
           json.report
         );
         setReport(saved);
+        toast.success("NHAI Audit Report synthesized");
+      } else {
+        toast.error("Failed to generate report");
       }
+    } catch {
+      toast.error("Network error while generating report");
     } finally {
       setGenerating(false);
     }
   };
 
-  const handleDownloadMarkdown = () => {
-    if (!report) return;
-    const lines = [
-      `# NHAI DPR-IQ Technical Audit Report`,
-      `**Project:** ${report.projectName} (${report.highwayCode})`,
-      `**Approval Status:** ${report.approvalStatus}`,
-      `**Consistency Score:** ${report.consistencyScore}%`,
-      `**Generated:** ${report.generatedAt.toISOString()}`,
-      ``,
-      `## Executive Summary`,
-      report.executiveSummary,
-      ``,
-      `## Key Risks`,
-      ...report.keyRisks.map((r) => `- ${r}`),
-      ``,
-      `## Recommendations`,
-      ...report.recommendations.map((r) => `- ${r}`),
-      ``,
-      `## Observations (${observations.length})`,
-      ...observations.map(
-        (o, i) =>
-          `### ${i + 1}. [${o.severity.toUpperCase()}] ${o.title}\n- **Source:** ${o.sourceDoc} ${o.sourcePage ?? ""}\n- **Description:** ${o.description}\n${o.codeReference ? `- **Code Ref:** ${o.codeReference}\n` : ""}${o.suggestedAction ? `- **Suggested Action:** ${o.suggestedAction}\n` : ""}`
-      ),
-    ];
+  const handleExcel = useCallback(() => {
+    if (!activeProject) return;
+    exportObservationsExcel(activeProject.highwayCode, observations, report);
+    toast.success("Exported Excel spreadsheet (.xlsx)");
+  }, [activeProject, observations, report]);
 
-    const blob = new Blob([lines.join("\n")], { type: "text/markdown" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${report.highwayCode || "DPR"}_Audit_Report.md`;
-    a.click();
-    URL.revokeObjectURL(url);
+  // Listen for global 'E' keyboard shortcut
+  useEffect(() => {
+    const onExport = () => {
+      if (report) {
+        handleExcel();
+      }
+    };
+    window.addEventListener("dpr-iq:export-report", onExport);
+    return () => window.removeEventListener("dpr-iq:export-report", onExport);
+  }, [report, handleExcel]);
+
+  const handleShareLink = async () => {
+    if (!activeProject || !report) return;
+    setSharing(true);
+    try {
+      const res = await fetch("/api/reports/share", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: activeProject.id,
+          report: {
+            ...report,
+            generatedAt: report.generatedAt.toISOString(),
+          },
+          observations: observations.map((o) => ({
+            ...o,
+            createdAt: o.createdAt.toISOString(),
+          })),
+          documents: documents.map((d) => ({
+            ...d,
+            uploadedAt: d.uploadedAt.toISOString(),
+            extractedAt: d.extractedAt?.toISOString(),
+          })),
+        }),
+      });
+      const json = (await res.json()) as { sharePath?: string; error?: string };
+      if (!res.ok || !json.sharePath) {
+        throw new Error(json.error ?? "Could not create share link");
+      }
+      const fullUrl = `${window.location.origin}${json.sharePath}`;
+      setCopiedShareUrl(fullUrl);
+      await navigator.clipboard.writeText(fullUrl).catch(() => {});
+      toast.success("Public read-only share link copied to clipboard");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to create share link"
+      );
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  const handleSendEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!report || !emailTo.trim()) return;
+    setSendingEmail(true);
+    try {
+      const res = await fetch("/api/reports/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to: emailTo.trim(),
+          report,
+          observations,
+          shareUrl: copiedShareUrl ?? undefined,
+        }),
+      });
+      const json = (await res.json()) as {
+        sent?: boolean;
+        fallback?: string;
+        mailtoUrl?: string;
+        error?: string;
+      };
+      if (!res.ok) throw new Error(json.error ?? "Email failed");
+
+      if (json.sent) {
+        toast.success(`Report summary emailed to ${emailTo.trim()}`);
+        setEmailModalOpen(false);
+        setEmailTo("");
+      } else if (json.mailtoUrl) {
+        window.open(json.mailtoUrl, "_blank");
+        toast.info("Opened your email client with pre-filled audit summary");
+        setEmailModalOpen(false);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to send email");
+    } finally {
+      setSendingEmail(false);
+    }
   };
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-fade-in">
       <div className="no-print flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Reports</h1>
+          <h1 className="text-2xl font-bold text-foreground">
+            Reports &amp; Exports
+          </h1>
           <p className="text-sm text-muted mt-1">
-            Generate NHAI-branded AI review reports and export to PDF.
+            Generate NHAI-branded AI review reports, export to PDF / Excel / CSV / JSON, or share publicly.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {projects.length > 0 && (
             <select
               value={selectedProjectId}
@@ -185,16 +277,71 @@ export default function ReportsPage() {
             <>
               <button
                 type="button"
-                onClick={handleDownloadMarkdown}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border bg-surface text-xs font-semibold text-foreground hover:bg-surface-2 transition-colors"
+                onClick={handleExcel}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border bg-surface text-xs font-semibold text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
+              >
+                <FileSpreadsheet className="h-4 w-4 text-emerald-500" />
+                Excel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!activeProject) return;
+                  exportObservationsCSV(activeProject.highwayCode, observations);
+                  toast.success("Exported CSV spreadsheet");
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border bg-surface text-xs font-semibold text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
+              >
+                <FileDown className="h-4 w-4 text-sky-400" />
+                CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  exportReportJSON(report, observations, documents);
+                  toast.success("Exported structured JSON");
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border bg-surface text-xs font-semibold text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
+              >
+                <FileJson className="h-4 w-4 text-amber-400" />
+                JSON
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  exportReportMarkdown(report, observations);
+                  toast.success("Exported Markdown report");
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border bg-surface text-xs font-semibold text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
               >
                 <FileDown className="h-4 w-4" />
                 Markdown
               </button>
               <button
                 type="button"
+                onClick={() => void handleShareLink()}
+                disabled={sharing}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border bg-surface text-xs font-semibold text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
+              >
+                {copiedShareUrl ? (
+                  <Check className="h-4 w-4 text-emerald-500" />
+                ) : (
+                  <Share2 className="h-4 w-4 text-primary" />
+                )}
+                {sharing ? "Sharing…" : copiedShareUrl ? "Link Copied" : "Share Link"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEmailModalOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border bg-surface text-xs font-semibold text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
+              >
+                <Mail className="h-4 w-4 text-violet-400" />
+                Email
+              </button>
+              <button
+                type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-border bg-surface text-xs font-semibold text-foreground hover:bg-surface-2 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-border bg-surface text-xs font-semibold text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
               >
                 <Download className="h-4 w-4 text-indigo-400" />
                 Export PDF
@@ -206,7 +353,7 @@ export default function ReportsPage() {
             type="button"
             onClick={handleGenerate}
             disabled={generating || !activeProject}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white text-xs font-semibold shadow-glow hover:opacity-95 disabled:opacity-50 transition-all"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white text-xs font-semibold shadow-glow hover:opacity-95 disabled:opacity-50 transition-all cursor-pointer"
           >
             {generating ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -216,16 +363,78 @@ export default function ReportsPage() {
             {generating
               ? "Generating…"
               : report
-              ? "Regenerate Report"
-              : "Generate AI Report"}
+                ? "Regenerate Report"
+                : "Generate AI Report"}
           </button>
         </div>
       </div>
 
+      {/* Inline Share URL Banner */}
+      {copiedShareUrl && (
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs">
+          <span className="text-emerald-500 font-medium">
+            Public read-only link ready (no login needed):{" "}
+            <a
+              href={copiedShareUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="underline font-mono"
+            >
+              {copiedShareUrl}
+            </a>
+          </span>
+          <button
+            type="button"
+            onClick={() => setCopiedShareUrl(null)}
+            className="text-muted hover:text-foreground"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Email Summary Bar */}
+      {emailModalOpen && report && (
+        <form
+          onSubmit={handleSendEmail}
+          className="no-print flex flex-wrap items-center gap-2.5 rounded-xl border border-border bg-surface p-3.5 shadow-card"
+        >
+          <Mail className="h-4 w-4 text-primary shrink-0" />
+          <input
+            type="email"
+            required
+            value={emailTo}
+            onChange={(e) => setEmailTo(e.target.value)}
+            placeholder="Enter recipient email (e.g. pd-nhai@gov.in)…"
+            className="flex-1 min-w-[220px] rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          <button
+            type="submit"
+            disabled={sendingEmail}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover disabled:opacity-50 cursor-pointer"
+          >
+            {sendingEmail ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Send className="h-3.5 w-3.5" />
+            )}
+            Send Summary
+          </button>
+          <button
+            type="button"
+            onClick={() => setEmailModalOpen(false)}
+            className="rounded-lg p-1.5 text-muted hover:bg-surface-2 cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </form>
+      )}
+
       {loading ? (
-        <div className="flex items-center justify-center py-20 text-muted">
-          <Loader2 className="h-6 w-6 animate-spin text-indigo-400 mr-2" />
-          <span className="text-sm">Loading reports…</span>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
         </div>
       ) : !report ? (
         <div className="flex flex-col items-center justify-center py-20 rounded-xl border border-dashed border-border text-center">

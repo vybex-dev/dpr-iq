@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ShieldOff,
   RotateCcw,
+  ExternalLink,
 } from "lucide-react";
 import { SeverityBadge } from "./SeverityBadge";
 import {
@@ -38,6 +39,7 @@ interface ObservationCardProps {
   observation: ObservationItem;
   index?: number;
   onStatusChange?: (id: string, status: ObservationStatus) => void;
+  onJumpToSource?: (observation: ObservationItem) => void;
 }
 
 const CHECK_LABELS: Record<CheckType, string> = {
@@ -52,6 +54,7 @@ export function ObservationCard({
   observation,
   index = 0,
   onStatusChange,
+  onJumpToSource,
 }: ObservationCardProps) {
   const [expanded, setExpanded] = useState(false);
   const status = observation.status ?? "open";
@@ -111,20 +114,35 @@ export function ObservationCard({
 
         {/* Footer actions */}
         <div className="mt-4 pt-3 border-t border-border/70 flex flex-wrap items-center justify-between gap-2">
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.97 }}
-            transition={APPLE_SPRING}
-            onClick={() => setExpanded((v) => !v)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:text-primary-hover transition-colors cursor-pointer"
-          >
-            <ChevronDown
-              className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                expanded ? "rotate-180" : ""
-              }`}
-            />
-            {expanded ? "Hide Evidence & Action" : "View Evidence & Action"}
-          </motion.button>
+          <div className="flex items-center gap-3">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              transition={APPLE_SPRING}
+              onClick={() => setExpanded((v) => !v)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:text-primary-hover transition-colors cursor-pointer"
+            >
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                  expanded ? "rotate-180" : ""
+                }`}
+              />
+              {expanded ? "Hide Evidence & Action" : "View Evidence & Action"}
+            </motion.button>
+
+            {onJumpToSource && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                transition={APPLE_SPRING}
+                onClick={() => onJumpToSource(observation)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-foreground/80 hover:text-primary transition-colors cursor-pointer"
+              >
+                <ExternalLink className="h-3 w-3 text-primary" />
+                Jump to source
+              </motion.button>
+            )}
+          </div>
 
           {observation.id && onStatusChange && (
             <div className="flex items-center gap-1.5">

@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { toast } from "sonner";
 import {
   UploadCloud,
   FileText,
@@ -189,6 +190,7 @@ export function UploadZone({
           stage: "ready",
           detail: `${parsed.pageCount ?? 1} pages · ${chunks.length} chunks`,
         });
+        toast.success(`${file.name} uploaded & parsed (${parsed.pageCount ?? 1} pages)`);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
           setQueue((prev) => prev.filter((q) => q.localId !== localId));
@@ -200,6 +202,7 @@ export function UploadZone({
           stage: "error",
           detail: message,
         });
+        toast.error(`${file.name}: ${message}`);
 
         if (docRecord) {
           await updateDocumentRecord(docRecord.id, {

@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { useAuthContext } from "@/components/providers/AuthProvider";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
+import { PageTransition } from "@/components/layout/PageTransition";
+import { CommandPalette } from "@/components/command/CommandPalette";
+import { ShortcutsModal } from "@/components/ui/ShortcutsModal";
+import { AIAssistantDrawer } from "@/components/chat/AIAssistantDrawer";
 import { Loader2 } from "lucide-react";
 
 export default function DashboardLayout({
@@ -41,8 +45,13 @@ export default function DashboardLayout({
       <Sidebar />
       <div className="relative flex flex-col flex-1 overflow-hidden">
         <Header />
-        <main className="flex-1 overflow-y-auto px-6 py-7">{children}</main>
+        <main className="flex-1 overflow-y-auto px-6 py-7">
+          <PageTransition>{children}</PageTransition>
+        </main>
       </div>
+      <CommandPalette />
+      <ShortcutsModal />
+      <AIAssistantDrawer />
     </div>
   );
 }

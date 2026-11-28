@@ -94,7 +94,7 @@ export function Header() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if ((e.metaKey || e.ctrlKey) && e.key === "/") {
         e.preventDefault();
         setSearchOpen((prev) => !prev);
       } else if (e.key === "Escape") {
@@ -207,24 +207,37 @@ export function Header() {
 
         {/* Right — Actions */}
         <div className="flex items-center gap-2.5">
-          {/* Search Trigger */}
+          {/* Search / Command Palette Trigger */}
           <motion.button
             type="button"
             whileTap={{ scale: 0.98 }}
             transition={APPLE_SPRING}
             onClick={() => {
-              setSearchOpen(true);
+              window.dispatchEvent(new CustomEvent("dpr-iq:open-command"));
               setNotifOpen(false);
               setDropOpen(false);
             }}
             className="flex items-center gap-2.5 h-9 px-3.5 rounded-xl border border-border bg-surface-2/70 hover:bg-surface-2 text-xs text-muted hover:text-foreground transition-colors cursor-pointer"
           >
             <Search className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Search workspace…</span>
+            <span className="hidden md:inline">Command Palette…</span>
             <kbd className="hidden md:inline-flex items-center ml-2 text-[10px] bg-surface border border-border px-1.5 py-0.5 rounded-md font-mono text-muted">
               ⌘K
             </kbd>
           </motion.button>
+
+          {/* Keyboard Shortcuts */}
+          <button
+            type="button"
+            onClick={() =>
+              window.dispatchEvent(new CustomEvent("dpr-iq:open-shortcuts"))
+            }
+            title="Keyboard shortcuts (?)"
+            aria-label="Keyboard shortcuts"
+            className="hidden sm:flex h-9 w-9 rounded-xl border border-border bg-surface hover:bg-surface-2 items-center justify-center text-xs font-mono font-bold text-muted hover:text-foreground transition-colors shadow-subtle cursor-pointer"
+          >
+            ?
+          </button>
 
           {/* Notifications */}
           <div className="relative">

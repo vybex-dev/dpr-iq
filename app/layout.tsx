@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import { AuthProvider } from "@/components/providers/AuthProvider";
+import { Toaster } from "sonner";
 
 export const metadata: Metadata = {
   title: "DPR-IQ — AI-Powered DPR Review Platform",
@@ -32,6 +33,7 @@ export default function RootLayout({
           disableTransitionOnChange={false}
         >
           <AuthProvider>{children}</AuthProvider>
+          <Toaster richColors position="bottom-left" />
         </ThemeProvider>
       </body>
     </html>
