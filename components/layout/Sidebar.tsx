@@ -15,6 +15,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Compass,
+  Zap,
 } from "lucide-react";
 import { useState } from "react";
 import { APPLE_SPRING } from "@/components/ui/MotionPrimitives";
@@ -31,6 +32,7 @@ const NAV_ITEMS = [
 const BOTTOM_NAV = [
   { label: "Settings", href: "/settings", icon: Settings },
   { label: "Help", href: "/help", icon: HelpCircle },
+  { label: "Real Data Ingest", href: "/admin", icon: Zap },
 ];
 
 export function Sidebar() {
