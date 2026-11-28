@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "ingest": "node scripts/ingest-real-pdfs.mjs",
-    "ingest:dry": "node scripts/ingest-real-pdfs.mjs --dry-run"
+    "ingest:dry": "node scripts/ingest-real-pdfs.mjs --dry-run",
+    "validate": "node scripts/validate-only.mjs"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.3.1",
