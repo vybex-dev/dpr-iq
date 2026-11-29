@@ -165,7 +165,13 @@ export type CheckType =
 
 export type Severity = "critical" | "major" | "minor" | "advisory";
 
-export type ObservationStatus = "open" | "resolved" | "waived";
+export type ObservationStatus =
+  | "open"
+  | "accepted"
+  | "rejected"
+  | "edited"
+  | "resolved"
+  | "waived";
 
 export interface Observation {
   id: string;
@@ -182,6 +188,11 @@ export interface Observation {
   requiredValue?: string;
   codeReference?: string;
   suggestedAction?: string;
+  evidenceQuote?: string;
+  confidence?: number;
+  reviewerName?: string;
+  reviewedAt?: Date;
+  reviewNote?: string;
   createdAt: Date;
   status: ObservationStatus;
 }

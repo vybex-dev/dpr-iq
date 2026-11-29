@@ -2,10 +2,12 @@
 
 import { useState, useCallback } from "react";
 import {
+  getDocumentChunks,
   getExtractedDataByProject,
   saveValidationResults,
   type NewObservationInput,
 } from "@/lib/firebase/firestore";
+import type { ParsedAlignmentData } from "@/lib/map/kmzParser";
 import type { Observation, Severity } from "@/lib/types";
 
 interface StreamState {
@@ -56,10 +58,46 @@ export function useValidationStream() {
           );
         }
 
+        // Load raw page texts from document_chunks for strict "no quote, no finding" verification
+        const pageTextsByDoc: Record<string, Record<number, string>> = {};
+        await Promise.all(
+          extractedDocs.map(async (ed) => {
+            try {
+              const chunks = await getDocumentChunks(ed.documentId, ownerId);
+              const byPage: Record<number, string> = {};
+              for (const ch of chunks) {
+                byPage[ch.pageNumber] = byPage[ch.pageNumber]
+                  ? `${byPage[ch.pageNumber]}\n${ch.text}`
+                  : ch.text;
+              }
+              if (Object.keys(byPage).length > 0) {
+                pageTextsByDoc[ed.fileName] = byPage;
+              }
+            } catch {
+              // ignore chunk fetch failures for individual docs
+            }
+          })
+        );
+
+        // Fetch alignment KMZ data for horizontal curve radius/length validation
+        let alignmentData: ParsedAlignmentData | null = null;
+        try {
+          const alignRes = await fetch("/api/map/alignment");
+          if (alignRes.ok) {
+            alignmentData = (await alignRes.json()) as ParsedAlignmentData;
+          }
+        } catch {
+          // optional alignment check
+        }
+
         const res = await fetch("/api/validation/stream", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ extractedDocs }),
+          body: JSON.stringify({
+            extractedDocs,
+            pageTextsByDoc,
+            alignmentData,
+          }),
         });
 
         if (!res.ok || !res.body) {

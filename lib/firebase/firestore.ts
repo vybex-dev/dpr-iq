@@ -543,6 +543,16 @@ function mapObservationSnap(d: {
     suggestedAction: data.suggestedAction
       ? String(data.suggestedAction)
       : undefined,
+    evidenceQuote: data.evidenceQuote
+      ? String(data.evidenceQuote)
+      : undefined,
+    confidence:
+      typeof data.confidence === "number" ? data.confidence : undefined,
+    reviewerName: data.reviewerName
+      ? String(data.reviewerName)
+      : undefined,
+    reviewedAt: data.reviewedAt ? toDate(data.reviewedAt) : undefined,
+    reviewNote: data.reviewNote ? String(data.reviewNote) : undefined,
     createdAt: toDate(data.createdAt),
     status: (data.status as ObservationStatus) ?? "open",
   };
@@ -577,6 +587,35 @@ export async function updateObservationStatus(
   status: ObservationStatus
 ): Promise<void> {
   await updateDoc(doc(db, "observations", observationId), { status });
+}
+
+export interface ObservationReviewInput {
+  status: ObservationStatus;
+  reviewerName: string;
+  reviewNote?: string;
+  title?: string;
+  description?: string;
+  severity?: Observation["severity"];
+  suggestedAction?: string;
+}
+
+export async function reviewObservation(
+  observationId: string,
+  input: ObservationReviewInput
+): Promise<void> {
+  const payload: Record<string, unknown> = {
+    status: input.status,
+    reviewerName: input.reviewerName,
+    reviewedAt: serverTimestamp(),
+  };
+  if (input.reviewNote !== undefined) payload.reviewNote = input.reviewNote;
+  if (input.title !== undefined) payload.title = input.title;
+  if (input.description !== undefined) payload.description = input.description;
+  if (input.severity !== undefined) payload.severity = input.severity;
+  if (input.suggestedAction !== undefined) {
+    payload.suggestedAction = input.suggestedAction;
+  }
+  await updateDoc(doc(db, "observations", observationId), payload);
 }
 
 // ─── Reports (Phase 7) ────────────────────────────────────────────────────────

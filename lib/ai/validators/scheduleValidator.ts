@@ -365,6 +365,7 @@ export function runDeterministicScheduleChecks(
             sourcePage: `Page ${sA.raw.pageNumber}`,
             extractedValue: `Present in ${A.doc.fileName}`,
             requiredValue: `Missing in ${B.doc.fileName}`,
+            evidenceQuote: `${sA.raw.type} ${sA.raw.chainage}`,
             codeReference: "NHAI EPC Schedule Completeness",
             suggestedAction: `Confirm whether ${sA.raw.type} at Km ${formatChainageKm(sA.km)} is retained, relocated, or omitted in ${B.doc.fileName}.`,
           });
@@ -384,6 +385,7 @@ export function runDeterministicScheduleChecks(
           sourcePage: `Page ${sB.raw.pageNumber}`,
           extractedValue: `Present in ${B.doc.fileName}`,
           requiredValue: `Missing in ${A.doc.fileName}`,
+          evidenceQuote: `${sB.raw.type} ${sB.raw.chainage}`,
           codeReference: "NHAI EPC Schedule Completeness",
           suggestedAction: `Add or reconcile ${sB.raw.type} at Km ${formatChainageKm(sB.km)} in ${A.doc.fileName}.`,
         });

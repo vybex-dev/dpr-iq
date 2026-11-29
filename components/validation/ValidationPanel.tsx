@@ -18,6 +18,7 @@ import {
   getUserProjects,
   getProjectDocuments,
   getProjectObservations,
+  reviewObservation,
   updateObservationStatus,
 } from "@/lib/firebase/firestore";
 import { useValidationStream } from "@/hooks/useValidationStream";
@@ -26,6 +27,7 @@ import { SeverityChart } from "@/components/dashboard/SeverityChart";
 import {
   ObservationCard,
   type ObservationItem,
+  type OfficerReviewPayload,
 } from "./ObservationCard";
 import { EvidenceModal } from "./EvidenceModal";
 import {
@@ -251,6 +253,29 @@ export function ValidationPanel({ initialProjectId }: ValidationPanelProps) {
     toast.success(`Observation marked as ${status}`);
   };
 
+  const handleReview = async (id: string, review: OfficerReviewPayload) => {
+    const reviewerName =
+      user?.displayName || user?.email || "NHAI Reviewing Officer";
+    await reviewObservation(id, {
+      ...review,
+      reviewerName,
+    });
+    const reviewedAt = new Date();
+    setStoredObservations((prev) =>
+      prev.map((o) =>
+        o.id === id
+          ? {
+              ...o,
+              ...review,
+              reviewerName,
+              reviewedAt,
+            }
+          : o
+      )
+    );
+    toast.success(`Observation ${review.status} by ${reviewerName}`);
+  };
+
   if (loading) {
     return (
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -456,6 +481,7 @@ export function ValidationPanel({ initialProjectId }: ValidationPanelProps) {
               observation={obs}
               index={idx}
               onStatusChange={handleStatusChange}
+              onReview={handleReview}
               onJumpToSource={(item) => setEvidenceObs(item)}
             />
           ))}

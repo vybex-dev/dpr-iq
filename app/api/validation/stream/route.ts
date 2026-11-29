@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { runValidationPipeline } from "@/lib/ai/validators";
+import type { ParsedAlignmentData } from "@/lib/map/kmzParser";
 import type { ExtractedDocumentData } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -9,13 +10,19 @@ export async function POST(req: NextRequest) {
   const encoder = new TextEncoder();
 
   let extractedDocs: ExtractedDocumentData[] = [];
+  let pageTextsByDoc: Record<string, Record<number, string>> | undefined;
+  let alignmentData: ParsedAlignmentData | null | undefined;
   try {
     const body = (await req.json()) as {
       extractedDocs?: ExtractedDocumentData[];
+      pageTextsByDoc?: Record<string, Record<number, string>>;
+      alignmentData?: ParsedAlignmentData | null;
     };
     extractedDocs = Array.isArray(body.extractedDocs)
       ? body.extractedDocs
       : [];
+    pageTextsByDoc = body.pageTextsByDoc;
+    alignmentData = body.alignmentData;
   } catch {
     return new Response(JSON.stringify({ error: "Invalid JSON payload" }), {
       status: 400,
@@ -31,9 +38,13 @@ export async function POST(req: NextRequest) {
       };
 
       try {
-        await runValidationPipeline(extractedDocs, (event) => {
-          send(event.type, event);
-        });
+        await runValidationPipeline(
+          extractedDocs,
+          (event) => {
+            send(event.type, event);
+          },
+          { pageTextsByDoc, alignmentData }
+        );
       } catch (err) {
         send("error", {
           error:

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runValidationPipeline } from "@/lib/ai/validators";
+import type { ParsedAlignmentData } from "@/lib/map/kmzParser";
 import type { ExtractedDocumentData } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -9,6 +10,8 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       extractedDocs?: ExtractedDocumentData[];
+      pageTextsByDoc?: Record<string, Record<number, string>>;
+      alignmentData?: ParsedAlignmentData | null;
     };
 
     if (!body.extractedDocs || !Array.isArray(body.extractedDocs)) {
@@ -18,7 +21,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = await runValidationPipeline(body.extractedDocs);
+    const result = await runValidationPipeline(body.extractedDocs, undefined, {
+      pageTextsByDoc: body.pageTextsByDoc,
+      alignmentData: body.alignmentData,
+    });
     return NextResponse.json({ success: true, ...result });
   } catch (error) {
     console.error("Validation run error:", error);

@@ -8,15 +8,26 @@ export interface ChainagePoint {
   lng: number;
 }
 
+export interface HorizontalCurve {
+  startKm: number;
+  endKm: number;
+  lengthM: number;
+  minRadiusM: number;
+  avgRadiusM: number;
+  direction: "left" | "right";
+}
+
 export interface ParsedAlignmentData {
   name: string;
   startKm: number;
   endKm: number;
   totalLengthKm: number;
+  computedLengthKm: number;
   centerline: Array<[number, number]>;
   chainageMarkers5km: ChainagePoint[];
   chainagePoints: ChainagePoint[];
   routeLineCount: number;
+  horizontalCurves: HorizontalCurve[];
 }
 
 /**
@@ -152,6 +163,128 @@ function collectPlacemarks(node: KMLNode | undefined, out: KMLPlacemark[]) {
 }
 
 /**
+ * Projects lat/lng points onto a local tangent plane (meters) and extracts
+ * horizontal curve segments (radii & lengths) via 3-point circumcircle fitting.
+ */
+function analyzeHorizontalGeometry(
+  centerline: Array<[number, number]>,
+  chainagePoints: ChainagePoint[]
+): { computedLengthKm: number; horizontalCurves: HorizontalCurve[] } {
+  if (centerline.length < 3) {
+    return { computedLengthKm: 0, horizontalCurves: [] };
+  }
+
+  const lat0 =
+    centerline.reduce((acc, p) => acc + p[0], 0) / centerline.length;
+  const lng0 =
+    centerline.reduce((acc, p) => acc + p[1], 0) / centerline.length;
+  const cosLat = Math.cos((lat0 * Math.PI) / 180);
+
+  const xy = centerline.map(([lat, lng]) => ({
+    x: (lng - lng0) * 111320 * cosLat,
+    y: (lat - lat0) * 110540,
+  }));
+
+  const cumDistM: number[] = [0];
+  for (let i = 1; i < xy.length; i++) {
+    const dx = xy[i].x - xy[i - 1].x;
+    const dy = xy[i].y - xy[i - 1].y;
+    cumDistM.push(cumDistM[i - 1] + Math.hypot(dx, dy));
+  }
+  const computedLengthKm = Number((cumDistM[cumDistM.length - 1] / 1000).toFixed(3));
+
+  const getKmAt = (idx: number): number => {
+    if (chainagePoints.length === centerline.length) {
+      return chainagePoints[idx].km;
+    }
+    const baseKm = chainagePoints[0]?.km ?? 0;
+    return Number((baseKm + cumDistM[idx] / 1000).toFixed(3));
+  };
+
+  interface SamplePoint {
+    idx: number;
+    radiusM: number;
+    direction: "left" | "right";
+  }
+
+  const samples: SamplePoint[] = [];
+  for (let i = 1; i < xy.length - 1; i++) {
+    const p1 = xy[i - 1];
+    const p2 = xy[i];
+    const p3 = xy[i + 1];
+
+    const a = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const b = Math.hypot(p3.x - p2.x, p3.y - p2.y);
+    const c = Math.hypot(p3.x - p1.x, p3.y - p1.y);
+    if (a < 5 || b < 5 || c < 10) continue;
+
+    const cross = (p2.x - p1.x) * (p3.y - p1.y) - (p2.y - p1.y) * (p3.x - p1.x);
+    const area2 = Math.abs(cross);
+    if (area2 < 1e-3) continue;
+
+    const radiusM = (a * b * c) / (2 * area2);
+    // Treat R < 3000 m as a horizontal curve (R >= 3000 m is effectively tangent)
+    if (radiusM >= 3000 || radiusM < 15) continue;
+
+    samples.push({
+      idx: i,
+      radiusM,
+      direction: cross > 0 ? "left" : "right",
+    });
+  }
+
+  // Group consecutive curved samples with same direction into curves
+  const curves: HorizontalCurve[] = [];
+  let group: SamplePoint[] = [];
+
+  const flushGroup = () => {
+    if (group.length < 2) {
+      group = [];
+      return;
+    }
+    const firstIdx = Math.max(0, group[0].idx - 1);
+    const lastIdx = Math.min(xy.length - 1, group[group.length - 1].idx + 1);
+    const lengthM = Math.round(cumDistM[lastIdx] - cumDistM[firstIdx]);
+    const radii = group.map((g) => g.radiusM).sort((a, b) => a - b);
+    // Use 25th percentile to avoid single-vertex GPS jitter spikes while capturing tightest curve
+    const minIdx = Math.min(radii.length - 1, Math.floor(radii.length * 0.25));
+    const minRadiusM = Math.round(radii[minIdx]);
+    const avgRadiusM = Math.round(
+      radii.reduce((acc, r) => acc + r, 0) / radii.length
+    );
+
+    if (lengthM >= 50) {
+      curves.push({
+        startKm: getKmAt(firstIdx),
+        endKm: getKmAt(lastIdx),
+        lengthM,
+        minRadiusM,
+        avgRadiusM,
+        direction: group[0].direction,
+      });
+    }
+    group = [];
+  };
+
+  for (const s of samples) {
+    const prev = group[group.length - 1];
+    if (
+      prev &&
+      s.direction === prev.direction &&
+      s.idx - prev.idx <= 2
+    ) {
+      group.push(s);
+    } else {
+      flushGroup();
+      group.push(s);
+    }
+  }
+  flushGroup();
+
+  return { computedLengthKm, horizontalCurves: curves };
+}
+
+/**
  * Parses a KML XML string using fast-xml-parser.
  */
 export function parseKMLString(
@@ -281,15 +414,22 @@ export function parseKMLString(
     }
   }
 
+  const { computedLengthKm, horizontalCurves } = analyzeHorizontalGeometry(
+    centerline,
+    sortedChainagePoints
+  );
+
   return {
     name,
     startKm,
     endKm,
     totalLengthKm,
+    computedLengthKm,
     centerline,
     chainageMarkers5km,
     chainagePoints: sortedChainagePoints,
     routeLineCount: lineStrings.length,
+    horizontalCurves,
   };
 }
 
