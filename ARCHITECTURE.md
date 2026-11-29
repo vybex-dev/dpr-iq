@@ -22,7 +22,7 @@ POST /api/documents/parse (pdf-parse, page-aware chunking)
 Firestore: documents + document_chunks
         │
         ▼
-POST /api/documents/extract (Gemini 2.0 Flash + Groq llama-3.3-70b fallback)
+POST /api/documents/extract (Gemini (`GEMINI_MODEL`) + Groq Qwen (`GROQ_MODEL`) fallback)
   ├── Table Extractor
   ├── Chainage, Structure & IRC Design Parameter Extractor
   └── Quantity & Cost Extractor
@@ -48,7 +48,7 @@ POST /api/report/generate → NHAI-Branded Audit Report + Vector PDF Export
 
 ## 3. Tech Stack
 - **Frontend:** Next.js 16 (App Router), TypeScript, Tailwind CSS v4, Framer Motion, Zustand
-- **AI / LLM:** Google Gemini 2.0 Flash (structured JSON) with automatic Groq (`llama-3.3-70b-versatile`) + deterministic IRC/heuristic fallbacks
+- **AI / LLM:** Google Gemini (`GEMINI_MODEL`, default `gemini-2.0-flash`) for structured JSON with automatic Groq Qwen (`GROQ_MODEL`, default `qwen/qwen3.8-27b`, Qwen-only) + deterministic IRC/heuristic fallbacks
 - **Backend & Auth:** Next.js API Routes (Node.js runtime + SSE streaming), Firebase Auth (Google Sign-In), Cloud Firestore, Firebase Storage
 - **PDF Processing:** `pdf-parse` (page-boundary text extraction & overlapping chunker) + `@media print` vector PDF report export
 

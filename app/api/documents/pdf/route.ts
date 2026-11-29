@@ -14,11 +14,14 @@ const SEARCH_DIRS = [
 ];
 
 async function findPdfByName(safeName: string): Promise<string | null> {
+  const realRoot = await fs.realpath(NHAI_ROOT).catch(() => NHAI_ROOT);
   for (const dir of SEARCH_DIRS) {
     const candidate = path.join(NHAI_ROOT, dir, safeName);
     try {
-      const stat = await fs.stat(candidate);
-      if (stat.isFile()) return candidate;
+      const realCandidate = await fs.realpath(candidate);
+      if (!realCandidate.startsWith(realRoot + path.sep)) continue;
+      const stat = await fs.stat(realCandidate);
+      if (stat.isFile()) return realCandidate;
     } catch {
       // continue searching
     }
@@ -42,11 +45,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "PDF not found" }, { status: 404 });
   }
 
+  const headerSafeName = safeName.replace(/["\r\n\\]/g, "_");
   const buffer = await fs.readFile(foundPath);
   return new NextResponse(buffer, {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="${safeName}"`,
+      "Content-Disposition": `inline; filename="${headerSafeName}"`,
+      "X-Content-Type-Options": "nosniff",
       "Cache-Control": "public, max-age=3600",
     },
   });

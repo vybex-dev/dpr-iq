@@ -1,6 +1,19 @@
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
-// llama-3.3-70b-versatile → qwen/qwen3.8-27b (available on this key)
-const GROQ_MODEL = process.env.GROQ_MODEL ?? "qwen/qwen3.8-27b";
+export const DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b";
+
+export function resolveGroqModel(): string {
+  const configured = process.env.GROQ_MODEL?.trim();
+  if (!configured) return DEFAULT_GROQ_MODEL;
+  if (!configured.toLowerCase().includes("qwen")) {
+    console.warn(
+      `[groq] Non-Qwen GROQ_MODEL "${configured}" is disallowed; using ${DEFAULT_GROQ_MODEL}`
+    );
+    return DEFAULT_GROQ_MODEL;
+  }
+  return configured;
+}
+
+export const GROQ_MODEL = resolveGroqModel();
 
 export interface GroqJSONOptions {
   systemPrompt?: string;

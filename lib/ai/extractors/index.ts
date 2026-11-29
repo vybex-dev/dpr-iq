@@ -14,18 +14,7 @@ export async function extractDocumentIntelligence(
   meta: { fileName: string; category: DocumentCategory }
 ): Promise<ExtractionPayload> {
   if (chunks.length === 0) {
-    return {
-      fileName: meta.fileName,
-      category: meta.category,
-      summary: "No extractable text chunks found in document.",
-      tables: [],
-      chainages: [],
-      structures: [],
-      quantities: [],
-      designParams: [],
-      missingSections: [],
-      provider: "heuristic",
-    };
+    throw new Error(`No extractable text chunks found in ${meta.fileName}.`);
   }
 
   const [tableRes, chainageRes, quantityRes] = await Promise.all([

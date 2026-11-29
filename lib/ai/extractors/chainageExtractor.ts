@@ -4,7 +4,11 @@ import type {
   ExtractedStructure,
   ExtractedDesignParam,
 } from "@/lib/types";
-import type { InputChunk } from "./tableExtractor";
+import {
+  batchChunksByCharLimit,
+  runWithConcurrency,
+  type InputChunk,
+} from "./tableExtractor";
 
 const SYSTEM_PROMPT = `You are a senior NHAI highway engineer analyzing a Detailed Project Report (DPR) or Technical Schedule.
 Extract:
@@ -23,32 +27,6 @@ Return strictly valid JSON:
   "missingSections": ["string"]
 }`;
 
-function heuristicChainages(chunks: InputChunk[]): ExtractedChainage[] {
-  const found: ExtractedChainage[] = [];
-  const seen = new Set<string>();
-  const regex = /(?:km|ch\.?)\s*(\d+\s*\+\s*\d{3})\s*(?:to|-|–)\s*(?:km|ch\.?)?\s*(\d+\s*\+\s*\d{3})/gi;
-
-  for (const chunk of chunks) {
-    let match: RegExpExecArray | null;
-    while ((match = regex.exec(chunk.text)) !== null) {
-      const startKm = match[1].replace(/\s+/g, "");
-      const endKm = match[2].replace(/\s+/g, "");
-      const key = `${startKm}-${endKm}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        found.push({
-          startKm: `Km ${startKm}`,
-          endKm: `Km ${endKm}`,
-          description: "Chainage stretch detected in document",
-          pageNumber: chunk.pageNumber,
-        });
-      }
-      if (found.length >= 25) return found;
-    }
-  }
-  return found;
-}
-
 export async function extractChainagesAndStructures(
   chunks: InputChunk[],
   fileName: string
@@ -60,14 +38,20 @@ export async function extractChainagesAndStructures(
   missingSections: string[];
   provider: LLMProvider;
 }> {
-  const sampleText = chunks
-    .slice(0, 14)
-    .map((c) => `[Page ${c.pageNumber}]\n${c.text}`)
-    .join("\n\n---\n\n")
-    .slice(0, 26000);
+  const batches = batchChunksByCharLimit(chunks, 24000);
+  if (batches.length === 0) {
+    throw new Error(
+      `No text chunks available for chainage/structure extraction (${fileName})`
+    );
+  }
 
-  try {
-    const { data, provider } = await generateStructuredJSON<{
+  const settled = await runWithConcurrency(batches, 3, async (batch) => {
+    const sampleText = batch
+      .map((c) => `[Page ${c.pageNumber}]\n${c.text}`)
+      .join("\n\n---\n\n")
+      .slice(0, 24500);
+
+    return generateStructuredJSON<{
       summary?: string;
       chainages?: ExtractedChainage[];
       structures?: ExtractedStructure[];
@@ -77,25 +61,85 @@ export async function extractChainagesAndStructures(
       systemPrompt: SYSTEM_PROMPT,
       userPrompt: `Document: ${fileName}\n\n${sampleText}`,
     });
+  });
 
-    return {
-      summary: data.summary || `Extracted intelligence from ${fileName}.`,
-      chainages: Array.isArray(data.chainages) ? data.chainages : [],
-      structures: Array.isArray(data.structures) ? data.structures : [],
-      designParams: Array.isArray(data.designParams) ? data.designParams : [],
-      missingSections: Array.isArray(data.missingSections)
-        ? data.missingSections
-        : [],
-      provider,
-    };
-  } catch {
-    return {
-      summary: `Heuristic extraction completed for ${fileName}.`,
-      chainages: heuristicChainages(chunks),
-      structures: [],
-      designParams: [],
-      missingSections: [],
-      provider: "heuristic",
-    };
+  const summaries: string[] = [];
+  const chainages: ExtractedChainage[] = [];
+  const structures: ExtractedStructure[] = [];
+  const designParams: ExtractedDesignParam[] = [];
+  const missingSectionsSet = new Set<string>();
+
+  const seenChainages = new Set<string>();
+  const seenStructures = new Set<string>();
+  const seenParams = new Set<string>();
+  const errors: string[] = [];
+  let provider: LLMProvider = "groq";
+  let successes = 0;
+
+  for (const res of settled) {
+    if (res.status === "rejected") {
+      errors.push(res.reason instanceof Error ? res.reason.message : String(res.reason));
+      continue;
+    }
+    successes++;
+    if (res.value.provider === "gemini") provider = "gemini";
+    const data = res.value.data;
+
+    if (data.summary?.trim() && !summaries.includes(data.summary.trim())) {
+      summaries.push(data.summary.trim());
+    }
+
+    if (Array.isArray(data.chainages)) {
+      for (const ch of data.chainages) {
+        const key = `${ch.startKm}-${ch.endKm ?? ""}-${ch.pageNumber}`;
+        if (!seenChainages.has(key)) {
+          seenChainages.add(key);
+          chainages.push(ch);
+        }
+      }
+    }
+
+    if (Array.isArray(data.structures)) {
+      for (const st of data.structures) {
+        const key = `${st.type}-${st.chainage}-${st.pageNumber}`;
+        if (!seenStructures.has(key)) {
+          seenStructures.add(key);
+          structures.push(st);
+        }
+      }
+    }
+
+    if (Array.isArray(data.designParams)) {
+      for (const dp of data.designParams) {
+        const key = `${dp.parameter}-${dp.value}-${dp.pageNumber}`;
+        if (!seenParams.has(key)) {
+          seenParams.add(key);
+          designParams.push(dp);
+        }
+      }
+    }
+
+    if (Array.isArray(data.missingSections)) {
+      for (const ms of data.missingSections) {
+        if (ms?.trim()) missingSectionsSet.add(ms.trim());
+      }
+    }
   }
+
+  if (successes === 0) {
+    throw new Error(
+      `Chainage/structure extraction failed for ${fileName}: ${errors[0] || "All batches failed"}`
+    );
+  }
+
+  return {
+    summary:
+      summaries.slice(0, 2).join(" ") ||
+      `Extracted intelligence from ${fileName}.`,
+    chainages,
+    structures,
+    designParams,
+    missingSections: Array.from(missingSectionsSet),
+    provider,
+  };
 }

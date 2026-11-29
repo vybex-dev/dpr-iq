@@ -33,6 +33,14 @@ export function classifySeverity(obs: DraftObservation): Severity {
   return "advisory";
 }
 
+function extractChainageKey(obs: DraftObservation): string {
+  const text = `${obs.title} ${obs.description} ${obs.suggestedAction}`;
+  const match = text.match(
+    /(?:(?:km|ch\.?)\s*)?\d+\s*\+\s*\d{3}(?:\s*(?:to|-|–)\s*(?:(?:km|ch\.?)\s*)?\d+\s*\+\s*\d{3})?/i
+  );
+  return match ? match[0].toLowerCase().replace(/\s+/g, "") : "";
+}
+
 export function deduplicateObservations(
   items: DraftObservation[]
 ): DraftObservation[] {
@@ -44,9 +52,14 @@ export function deduplicateObservations(
       ...item,
       severity: classifySeverity(item),
     };
-    const key = `${normalized.checkType}::${normalized.title
-      .toLowerCase()
-      .trim()}::${normalized.sourceDoc.toLowerCase().trim()}`;
+    const key = [
+      normalized.checkType,
+      normalized.title.toLowerCase().trim(),
+      normalized.sourceDoc.toLowerCase().trim(),
+      (normalized.sourcePage ?? "").toLowerCase().trim(),
+      extractChainageKey(normalized),
+      (normalized.extractedValue ?? "").toLowerCase().trim(),
+    ].join("::");
     if (!seen.has(key)) {
       seen.add(key);
       unique.push(normalized);
@@ -77,15 +90,47 @@ export function computeSeverityCounts(
   return counts;
 }
 
-export function computeConsistencyScore(items: DraftObservation[]): number {
-  if (items.length === 0) return 100;
+export function computeConsistencyScore(
+  items: DraftObservation[],
+  extractedDocs?: ExtractedDocumentData[]
+): number {
+  if (extractedDocs && extractedDocs.length === 0) return 0;
+
   const counts = computeSeverityCounts(items);
   const penalty =
     counts.critical * 12 +
     counts.major * 6 +
     counts.minor * 2 +
     counts.advisory * 0.5;
-  return Math.max(15, Math.min(100, Math.round(100 - penalty)));
+  const rawScore = Math.max(15, Math.min(100, 100 - penalty));
+
+  if (!extractedDocs) {
+    return Math.round(rawScore);
+  }
+
+  // Coverage scoring: weight by document category coverage, extracted signals, and non-heuristic ratio
+  const presentCategories = new Set(extractedDocs.map((d) => d.category));
+  const expectedCategories = ["dpr", "schedule_a", "schedule_b", "schedule_c", "schedule_d"];
+  const categoryCoverage =
+    expectedCategories.filter((c) => presentCategories.has(c as ExtractedDocumentData["category"])).length /
+    expectedCategories.length;
+
+  const hasChainages = extractedDocs.some((d) => d.chainages.length > 0);
+  const hasStructures = extractedDocs.some((d) => d.structures.length > 0);
+  const hasParams = extractedDocs.some((d) => d.designParams.length > 0);
+  const hasQuantities = extractedDocs.some((d) => d.quantities.length > 0);
+  const hasTables = extractedDocs.some((d) => d.tables.length > 0);
+  const signalCoverage =
+    [hasChainages, hasStructures, hasParams, hasQuantities, hasTables].filter(Boolean).length / 5;
+
+  const nonHeuristicRatio =
+    extractedDocs.filter((d) => d.provider !== "heuristic").length /
+    extractedDocs.length;
+
+  const coverageFactor =
+    0.25 + 0.75 * (0.4 * categoryCoverage + 0.4 * signalCoverage + 0.2 * nonHeuristicRatio);
+
+  return Math.max(10, Math.min(100, Math.round(rawScore * coverageFactor)));
 }
 
 export async function runValidationPipeline(
@@ -152,7 +197,7 @@ export async function runValidationPipeline(
 
   const observations = deduplicateObservations(allDrafts);
   const severityCounts = computeSeverityCounts(observations);
-  const consistencyScore = computeConsistencyScore(observations);
+  const consistencyScore = computeConsistencyScore(observations, extractedDocs);
 
   emit?.({
     type: "complete",

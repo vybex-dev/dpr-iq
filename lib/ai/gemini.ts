@@ -1,5 +1,10 @@
-const GEMINI_API_URL =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent";
+export const DEFAULT_GEMINI_MODEL = "gemini-2.0-flash";
+export const GEMINI_MODEL =
+  process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+
+function getGeminiApiUrl(): string {
+  return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
+}
 
 export interface GeminiJSONOptions {
   systemPrompt?: string;
@@ -9,7 +14,7 @@ export interface GeminiJSONOptions {
 }
 
 export async function generateGeminiJSON<T = unknown>(
-  options: GeminiJSONOptions
+  options: GeminiJSONOptions,
 ): Promise<T> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -36,15 +41,20 @@ export async function generateGeminiJSON<T = unknown>(
     };
   }
 
-  const res = await fetch(`${GEMINI_API_URL}?key=${encodeURIComponent(apiKey)}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  const res = await fetch(
+    `${getGeminiApiUrl()}?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
 
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
-    throw new Error(`Gemini API error (${res.status}): ${errText.slice(0, 300)}`);
+    throw new Error(
+      `Gemini API error (${res.status}): ${errText.slice(0, 300)}`,
+    );
   }
 
   const json = (await res.json()) as {

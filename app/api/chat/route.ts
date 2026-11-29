@@ -3,6 +3,8 @@ import {
   generateDeterministicChatReply,
   type ProjectRAGPayload,
 } from "@/lib/ai/chatContext";
+import { GEMINI_MODEL } from "@/lib/ai/gemini";
+import { GROQ_MODEL } from "@/lib/ai/groq";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -18,10 +20,8 @@ interface ChatRequestBody {
   fallbackPayload?: ProjectRAGPayload;
 }
 
-const GEMINI_STREAM_URL =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:streamGenerateContent";
+const GEMINI_STREAM_URL = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:streamGenerateContent`;
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
-const GROQ_MODEL = process.env.GROQ_MODEL ?? "qwen/qwen3.8-27b";
 
 function buildSystemPrompt(projectContext: string): string {
   return [

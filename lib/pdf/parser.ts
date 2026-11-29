@@ -1,3 +1,5 @@
+import * as XLSX from "xlsx";
+
 export interface ParsedChunk {
   chunkIndex: number;
   pageNumber: number;
@@ -154,5 +156,62 @@ export function parsePlainTextBuffer(
     totalChars,
     chunks,
     previewText: text.slice(0, 600),
+  };
+}
+
+export function parseXlsxBuffer(
+  buffer: Buffer,
+  fileName: string
+): ParsedDocumentResult {
+  const wb = XLSX.read(buffer, { type: "buffer" });
+  const chunks: ParsedChunk[] = [];
+  let chunkIdx = 0;
+
+  wb.SheetNames.forEach((sheetName, sheetIdx) => {
+    const sheet = wb.Sheets[sheetName];
+    if (!sheet) return;
+    const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+      header: 1,
+      raw: false,
+      defval: "",
+    });
+    const lines = rows
+      .map((row) =>
+        row
+          .map((cell) => String(cell ?? "").trim())
+          .filter(Boolean)
+          .join(" | ")
+      )
+      .filter(Boolean);
+
+    if (lines.length === 0) return;
+
+    const sheetText = `[Sheet: ${sheetName}]\n${lines.join("\n")}`;
+    const sheetChunks = splitPageIntoChunks(sheetIdx + 1, sheetText, chunkIdx);
+    chunks.push(...sheetChunks);
+    chunkIdx += sheetChunks.length;
+  });
+
+  if (chunks.length === 0) {
+    chunks.push({
+      chunkIndex: 0,
+      pageNumber: 1,
+      text: `[Empty Excel workbook: ${fileName}]`,
+      charCount: fileName.length + 24,
+    });
+  }
+
+  const totalChars = chunks.reduce((acc, c) => acc + c.charCount, 0);
+  const previewText = chunks
+    .slice(0, 2)
+    .map((c) => c.text)
+    .join("\n\n")
+    .slice(0, 600);
+
+  return {
+    pageCount: Math.max(1, wb.SheetNames.length),
+    totalChars,
+    chunks,
+    previewText,
   };
 }

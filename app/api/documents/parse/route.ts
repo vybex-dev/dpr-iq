@@ -1,8 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
-import { parsePdfBuffer, parsePlainTextBuffer } from "@/lib/pdf/parser";
+import {
+  parsePdfBuffer,
+  parsePlainTextBuffer,
+  parseXlsxBuffer,
+} from "@/lib/pdf/parser";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
+
+const ALLOWED_STORAGE_HOSTS = new Set([
+  "firebasestorage.googleapis.com",
+  "storage.googleapis.com",
+]);
+
+function isAllowedFileUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      ALLOWED_STORAGE_HOSTS.has(host) || host.endsWith(".firebasestorage.app")
+    );
+  } catch {
+    return false;
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -39,6 +61,13 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      if (!isAllowedFileUrl(body.fileURL)) {
+        return NextResponse.json(
+          { error: "Invalid or disallowed 'fileURL' host" },
+          { status: 400 }
+        );
+      }
+
       fileName = body.fileName || fileName;
       fileType = body.fileType || fileType;
 
@@ -59,6 +88,11 @@ export async function POST(req: NextRequest) {
     const lowerName = fileName.toLowerCase();
     const isPdf =
       fileType.includes("pdf") || lowerName.endsWith(".pdf");
+    const isExcel =
+      lowerName.endsWith(".xlsx") ||
+      lowerName.endsWith(".xls") ||
+      fileType.includes("spreadsheetml") ||
+      fileType.includes("ms-excel");
     const isTextLike =
       fileType.startsWith("text/") ||
       lowerName.endsWith(".txt") ||
@@ -69,6 +103,8 @@ export async function POST(req: NextRequest) {
     let result;
     if (isPdf) {
       result = await parsePdfBuffer(buffer);
+    } else if (isExcel) {
+      result = parseXlsxBuffer(buffer, fileName);
     } else if (isTextLike) {
       result = parsePlainTextBuffer(buffer, fileName);
     } else {

@@ -8,7 +8,7 @@ export async function generateStructuredJSON<T>(options: {
   userPrompt: string;
   temperature?: number;
 }): Promise<{ data: T; provider: "gemini" | "groq" }> {
-  // Try Gemini 2.0 Flash first
+  // Try Gemini first (configurable via GEMINI_MODEL)
   if (process.env.GEMINI_API_KEY) {
     try {
       const data = await generateGeminiJSON<T>({
@@ -25,7 +25,7 @@ export async function generateStructuredJSON<T>(options: {
     }
   }
 
-  // Fallback to Groq llama-3.3-70b
+  // Fallback to Groq (Qwen only, configurable via GROQ_MODEL)
   if (process.env.GROQ_API_KEY) {
     const data = await generateGroqJSON<T>({
       systemPrompt: options.systemPrompt,

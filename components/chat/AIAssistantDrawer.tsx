@@ -7,6 +7,7 @@ import {
   ChevronDown,
   FileText,
   Loader2,
+  MessageSquare,
   Send,
   Sparkles,
   Square,
@@ -454,23 +455,13 @@ export function AIAssistantDrawer() {
         type="button"
         onClick={openDrawer}
         aria-label="Open AI Assistant Chat (Cmd+J)"
-        className="no-print fixed bottom-6 right-6 z-40 group inline-flex items-center gap-2.5 rounded-full px-5 py-3 text-sm font-semibold text-white cursor-pointer select-none
-          bg-[linear-gradient(135deg,_#2563eb_0%,_#4f46e5_100%)]
-          shadow-[0_4px_24px_-4px_rgba(37,99,235,0.55),_0_0_0_1px_rgba(37,99,235,0.18)]
-          transition-all duration-200 ease-out
-          hover:shadow-[0_8px_32px_-4px_rgba(79,70,229,0.65),_0_0_0_1px_rgba(79,70,229,0.25)]
-          hover:scale-[1.04] hover:brightness-110
-          active:scale-[0.97] active:brightness-95
-          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2"
+        className="no-print fixed bottom-6 right-6 z-40 group inline-flex items-center gap-2.5 rounded-full border border-border bg-surface/95 backdrop-blur-md pl-2 pr-3 py-1.5 text-[13px] font-medium text-foreground shadow-[0_4px_16px_-2px_rgba(11,15,25,0.08),0_1px_3px_rgba(11,15,25,0.04)] transition-all duration-150 ease-out hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-[0_8px_24px_-4px_rgba(11,15,25,0.12),0_2px_6px_rgba(11,15,25,0.05)] active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 cursor-pointer select-none"
       >
-        {/* Animated shimmer layer */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 rounded-full overflow-hidden before:absolute before:inset-0 before:translate-x-[-110%] before:bg-[linear-gradient(105deg,transparent_40%,rgba(255,255,255,0.18)_50%,transparent_60%)] before:transition-transform before:duration-700 group-hover:before:translate-x-[110%]"
-        />
-        <Sparkles className="relative h-4 w-4 drop-shadow-sm transition-transform duration-200 group-hover:rotate-12" />
-        <span className="relative tracking-[-0.01em]">Ask DPR-IQ</span>
-        <kbd className="relative hidden sm:inline-flex items-center gap-0.5 rounded-md bg-white/15 border border-white/20 px-1.5 py-0.5 font-mono text-[10px] font-medium text-white/80 shadow-inner backdrop-blur-sm">
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-foreground text-surface transition-colors duration-150 group-hover:bg-primary group-hover:text-white">
+          <MessageSquare className="h-3.5 w-3.5" />
+        </span>
+        <span className="tracking-[-0.01em]">Ask DPR-IQ</span>
+        <kbd className="hidden sm:inline-flex items-center rounded-md border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted">
           ⌘J
         </kbd>
       </button>
@@ -704,9 +695,9 @@ export function AIAssistantDrawer() {
             {activeProvider && (
               <span className="font-mono uppercase">
                 {activeProvider === "gemini"
-                  ? "Gemini 2.0 Flash"
+                  ? "Gemini"
                   : activeProvider === "groq"
-                    ? "Groq Fallback"
+                    ? "Groq (Qwen)"
                     : "Local RAG"}
               </span>
             )}

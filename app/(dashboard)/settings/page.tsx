@@ -61,16 +61,20 @@ export default function SettingsPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div className="rounded-lg border border-border bg-background p-3.5">
             <p className="font-semibold text-foreground">Primary LLM</p>
-            <p className="text-indigo-400 mt-0.5">Google Gemini 2.0 Flash</p>
+            <p className="text-indigo-400 mt-0.5">
+              Google Gemini ({process.env.NEXT_PUBLIC_GEMINI_MODEL ?? "gemini-2.0-flash"})
+            </p>
             <p className="text-muted mt-1">
-              Structured JSON extraction & IRC technical auditing
+              Structured JSON extraction &amp; IRC technical auditing
             </p>
           </div>
           <div className="rounded-lg border border-border bg-background p-3.5">
             <p className="font-semibold text-foreground">Automatic Fallback</p>
-            <p className="text-violet-400 mt-0.5">Groq (llama-3.3-70b-versatile)</p>
+            <p className="text-violet-400 mt-0.5">
+              Groq Qwen ({process.env.NEXT_PUBLIC_GROQ_MODEL ?? "qwen/qwen3.8-27b"})
+            </p>
             <p className="text-muted mt-1">
-              High-speed failover + deterministic IRC rule checks
+              High-speed Qwen failover + deterministic IRC rule checks
             </p>
           </div>
         </div>

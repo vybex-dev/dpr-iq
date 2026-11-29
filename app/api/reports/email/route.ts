@@ -3,6 +3,28 @@ import type { GeneratedReport, Observation } from "@/lib/types";
 
 export const runtime = "nodejs";
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function sanitizeShareUrl(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+  } catch {
+    // ignore invalid URL
+  }
+  return undefined;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
@@ -18,12 +40,14 @@ export async function POST(req: NextRequest) {
       ? body.observations
       : [];
 
-    if (!to || !report) {
+    if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || !report) {
       return NextResponse.json(
-        { error: "Recipient email and report are required" },
+        { error: "Valid recipient email and report are required" },
         { status: 400 }
       );
     }
+
+    const safeShareUrl = sanitizeShareUrl(body.shareUrl);
 
     const criticalCount = observations.filter(
       (o) => o.severity === "critical"
@@ -43,7 +67,7 @@ export async function POST(req: NextRequest) {
       `Executive Summary:`,
       report.executiveSummary,
       ``,
-      ...(body.shareUrl ? [`View Full Report: ${body.shareUrl}`] : []),
+      ...(safeShareUrl ? [`View Full Report: ${safeShareUrl}`] : []),
     ].join("\n");
 
     const resendKey = process.env.RESEND_API_KEY;
@@ -59,15 +83,15 @@ export async function POST(req: NextRequest) {
     const html = `
       <div style="font-family:system-ui,sans-serif;max-width:640px;margin:0 auto;color:#0f172a;">
         <h2 style="color:#2563eb;margin-bottom:4px;">NHAI DPR-IQ Technical Audit Summary</h2>
-        <p style="margin:0 0 16px;color:#475569;"><strong>${report.projectName}</strong> (${report.highwayCode})</p>
+        <p style="margin:0 0 16px;color:#475569;"><strong>${escapeHtml(report.projectName)}</strong> (${escapeHtml(report.highwayCode)})</p>
         <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:16px;margin-bottom:16px;">
-          <p style="margin:4px 0;"><strong>Status:</strong> ${report.approvalStatus}</p>
-          <p style="margin:4px 0;"><strong>Consistency Score:</strong> ${report.consistencyScore}%</p>
+          <p style="margin:4px 0;"><strong>Status:</strong> ${escapeHtml(report.approvalStatus)}</p>
+          <p style="margin:4px 0;"><strong>Consistency Score:</strong> ${Number(report.consistencyScore)}%</p>
           <p style="margin:4px 0;"><strong>Findings:</strong> ${observations.length} total (${criticalCount} Critical, ${majorCount} Major)</p>
         </div>
         <h3>Executive Summary</h3>
-        <p style="line-height:1.6;">${report.executiveSummary}</p>
-        ${body.shareUrl ? `<p style="margin-top:20px;"><a href="${body.shareUrl}" style="background:#2563eb;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600;">View Full Shared Report</a></p>` : ""}
+        <p style="line-height:1.6;">${escapeHtml(report.executiveSummary)}</p>
+        ${safeShareUrl ? `<p style="margin-top:20px;"><a href="${escapeHtml(safeShareUrl)}" style="background:#2563eb;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600;">View Full Shared Report</a></p>` : ""}
       </div>
     `;
 

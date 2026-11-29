@@ -216,9 +216,24 @@ class FS {
 
 // ── Main handler ──────────────────────────────────────────────────────────────
 export async function POST(req: NextRequest) {
+  const secret = process.env.INGEST_SECRET?.trim();
+  if (!secret) {
+    return NextResponse.json(
+      { error: "INGEST_SECRET is not configured on the server" },
+      { status: 503 }
+    );
+  }
+
   const authHeader = req.headers.get("authorization") ?? "";
-  const secret = process.env.INGEST_SECRET ?? "nhai-ingest-2026";
-  if (!authHeader.startsWith("Bearer ") || authHeader.slice(7) !== secret) {
+  const bearerToken = authHeader.startsWith("Bearer ")
+    ? authHeader.slice(7)
+    : "";
+  const expectedBuf = Buffer.from(secret, "utf8");
+  const providedBuf = Buffer.from(bearerToken, "utf8");
+  if (
+    expectedBuf.length !== providedBuf.length ||
+    !crypto.timingSafeEqual(expectedBuf, providedBuf)
+  ) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -352,19 +367,16 @@ export async function POST(req: NextRequest) {
       }
 
       // ── AI Extraction ──
-      push("Running AI extraction (Gemini → Groq fallback)…");
+      push("Running AI extraction (Gemini → Groq Qwen fallback)…");
       let extracted;
       try {
         extracted = await extractDocumentIntelligence(finalChunks, { fileName: item.fileName, category: item.category });
         push(`Provider: ${extracted.provider}  Tables: ${extracted.tables.length}  Chainages: ${extracted.chainages.length}  Structures: ${extracted.structures.length}  Params: ${extracted.designParams.length}`);
       } catch (err) {
-        push(`✗ AI error: ${err instanceof Error ? err.message : String(err)}`);
-        extracted = {
-          fileName: item.fileName, category: item.category,
-          summary: `Real text from ${item.fileName} (${baseResult.pageCount} pages). AI fallback.`,
-          tables: [], chainages: [], structures: [], quantities: [], designParams: [],
-          missingSections: ["AI extraction failed"], provider: "heuristic" as const,
-        };
+        const errMsg = err instanceof Error ? err.message : String(err);
+        push(`✗ AI extraction failed: ${errMsg}`);
+        await fs.set("documents", docId, { status: "error", errorMessage: errMsg });
+        continue;
       }
 
       // ── Save ExtractedDocumentData ──
