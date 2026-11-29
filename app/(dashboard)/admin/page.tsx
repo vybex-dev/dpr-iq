@@ -95,69 +95,79 @@ export default function AdminIngestPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
+    <div className="max-w-5xl mx-auto space-y-6 animate-fade-in">
       {/* Header */}
-      <div>
-        <div className="flex items-center gap-3 mb-2">
-          <div className="p-2 rounded-xl bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/30">
-            <Zap className="w-5 h-5 text-emerald-400" />
+      <div className="surface-card rounded-2xl p-6 space-y-3">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center">
+            <Zap className="w-5 h-5 text-primary" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-white">Upgrade 1 — Real PDF Processing</h1>
-            <p className="text-sm text-zinc-400">Wire actual NHAI documents into the AI pipeline end-to-end</p>
+            <h1 className="font-display text-xl font-bold text-foreground">
+              Real Data Ingestion Console
+            </h1>
+            <p className="text-xs text-muted">
+              Batch-process the 7 NH-753B source PDFs through text chunking, AI extraction, and IRC validation.
+            </p>
           </div>
         </div>
-        <div className="mt-3 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-300">
-          <strong>Impact:</strong> Innovation +5 · Feasibility +10 · Presentation +8 — turns the demo from "looks real" to <em>IS real</em>. Judges can verify citations against the source PDFs.
+        <div className="p-3 rounded-xl bg-surface-2 border border-border text-xs text-muted">
+          <strong className="text-foreground">What this does:</strong> Reads the actual NH-753B DPR &amp; Schedule A–D PDFs from disk, extracts structured tables/chainages/design parameters with Gemini, runs all 45+ IRC &amp; MoRTH rules, and persists the project to Firestore.
         </div>
       </div>
 
       {/* PDF file list */}
-      <div>
-        <h2 className="text-sm font-semibold text-zinc-300 mb-3 flex items-center gap-2">
-          <FileText className="w-4 h-4 text-zinc-400" /> NHAI Documents to Ingest
+      <div className="surface-card rounded-2xl p-6 space-y-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted flex items-center gap-2">
+          <FileText className="w-4 h-4 text-primary" /> Source NHAI Documents (7 PDFs)
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {PDF_FILES.map((f) => (
-            <div key={f.name} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-800/60 border border-zinc-700/40 text-xs text-zinc-300">
-              <FileText className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-              <span className="font-medium text-zinc-200">{f.label}</span>
-              <span className="ml-auto text-zinc-500 capitalize">{f.category.replace(/_/g, " ")}</span>
+            <div key={f.name} className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-surface-2/70 border border-border text-xs">
+              <FileText className="w-3.5 h-3.5 text-primary shrink-0" />
+              <span className="font-medium text-foreground">{f.label}</span>
+              <span className="ml-auto font-mono text-[10px] px-2 py-0.5 rounded-md bg-surface border border-border text-muted capitalize">
+                {f.category.replace(/_/g, " ")}
+              </span>
             </div>
           ))}
         </div>
       </div>
 
       {/* Pipeline steps */}
-      <div>
-        <h2 className="text-sm font-semibold text-zinc-300 mb-3">Pipeline</h2>
-        <div className="flex flex-wrap gap-2 items-center text-xs text-zinc-400">
-          {["Read disk PDFs", "pdf-parse chunks", "Fix truncation (2400c)", "Gemini extraction", "Store ExtractedDocumentData", "IRC validation", "Save Observations"].map((step, i, arr) => (
+      <div className="surface-card rounded-2xl p-6 space-y-4">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
+          Ingestion Pipeline
+        </h2>
+        <div className="flex flex-wrap gap-2 items-center text-xs">
+          {["Read disk PDFs", "pdf-parse chunks", "AI extraction", "Store ExtractedData", "IRC validation", "Save Observations"].map((step, i, arr) => (
             <span key={step} className="flex items-center gap-2">
-              <span className="px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-zinc-300">{step}</span>
-              {i < arr.length - 1 && <ChevronRight className="w-3 h-3 text-zinc-600" />}
+              <span className="px-2.5 py-1 rounded-lg bg-surface-2 border border-border text-foreground font-medium">
+                {step}
+              </span>
+              {i < arr.length - 1 && <ChevronRight className="w-3.5 h-3.5 text-muted-foreground" />}
             </span>
           ))}
         </div>
-      </div>
 
-      {/* Action buttons */}
-      <div className="flex gap-3">
-        <button
-          onClick={runIngest}
-          disabled={status === "running"}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm transition-all shadow-lg shadow-emerald-500/20"
-        >
-          {status === "running" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
-          {status === "running" ? "Processing…" : "🚀 Run Full Ingest"}
-        </button>
-        <button
-          onClick={dryRun}
-          disabled={status === "running"}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 border border-zinc-600 text-zinc-300 font-medium text-sm transition-all"
-        >
-          Dry Run (PDF parse only)
-        </button>
+        {/* Action buttons */}
+        <div className="flex flex-wrap gap-3 pt-2">
+          <button
+            onClick={runIngest}
+            disabled={status === "running"}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-xs transition-all shadow-sm cursor-pointer"
+          >
+            {status === "running" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+            {status === "running" ? "Processing…" : "Run Full Ingest"}
+          </button>
+          <button
+            onClick={dryRun}
+            disabled={status === "running"}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-2 hover:bg-surface disabled:opacity-50 border border-border text-foreground font-medium text-xs transition-all cursor-pointer"
+          >
+            Dry Run (PDF parse only)
+          </button>
+        </div>
       </div>
 
       {/* Live log */}

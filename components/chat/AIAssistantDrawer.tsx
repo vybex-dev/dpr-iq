@@ -453,12 +453,24 @@ export function AIAssistantDrawer() {
       <button
         type="button"
         onClick={openDrawer}
-        aria-label="Open AI Assistant Chat (Cmd+K)"
-        className="no-print fixed bottom-6 right-6 z-40 inline-flex items-center gap-2.5 rounded-full bg-primary px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-primary/30 transition-all hover:bg-primary-hover hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+        aria-label="Open AI Assistant Chat (Cmd+J)"
+        className="no-print fixed bottom-6 right-6 z-40 group inline-flex items-center gap-2.5 rounded-full px-5 py-3 text-sm font-semibold text-white cursor-pointer select-none
+          bg-[linear-gradient(135deg,_#2563eb_0%,_#4f46e5_100%)]
+          shadow-[0_4px_24px_-4px_rgba(37,99,235,0.55),_0_0_0_1px_rgba(37,99,235,0.18)]
+          transition-all duration-200 ease-out
+          hover:shadow-[0_8px_32px_-4px_rgba(79,70,229,0.65),_0_0_0_1px_rgba(79,70,229,0.25)]
+          hover:scale-[1.04] hover:brightness-110
+          active:scale-[0.97] active:brightness-95
+          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2"
       >
-        <Sparkles className="h-4 w-4" />
-        <span>Ask DPR-IQ</span>
-        <kbd className="hidden sm:inline-flex items-center rounded-md bg-white/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-white/90">
+        {/* Animated shimmer layer */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-full overflow-hidden before:absolute before:inset-0 before:translate-x-[-110%] before:bg-[linear-gradient(105deg,transparent_40%,rgba(255,255,255,0.18)_50%,transparent_60%)] before:transition-transform before:duration-700 group-hover:before:translate-x-[110%]"
+        />
+        <Sparkles className="relative h-4 w-4 drop-shadow-sm transition-transform duration-200 group-hover:rotate-12" />
+        <span className="relative tracking-[-0.01em]">Ask DPR-IQ</span>
+        <kbd className="relative hidden sm:inline-flex items-center gap-0.5 rounded-md bg-white/15 border border-white/20 px-1.5 py-0.5 font-mono text-[10px] font-medium text-white/80 shadow-inner backdrop-blur-sm">
           ⌘J
         </kbd>
       </button>
