@@ -1,3 +1,4 @@
+import { getAuthHeaders } from "@/lib/firebase/authFetch";
 import type { RawChunk } from "@/lib/firebase/firestore";
 
 export interface ParseUploadResult {
@@ -12,12 +13,13 @@ export interface ParseUploadResult {
  * 100% free upload + parse via Next.js API route (no Firebase Storage Blaze plan required).
  * Supports AbortSignal for user cancellation and real-time upload progress (0-100%).
  */
-export function uploadAndParseFile(
+export async function uploadAndParseFile(
   file: File,
   onProgress?: (percent: number) => void,
   signal?: AbortSignal
 ): Promise<ParseUploadResult> {
-  return new Promise((resolve, reject) => {
+  const authHeaders = await getAuthHeaders();
+  return new Promise<ParseUploadResult>((resolve, reject) => {
     if (signal?.aborted) {
       reject(new DOMException("Upload cancelled", "AbortError"));
       return;
@@ -28,6 +30,7 @@ export function uploadAndParseFile(
 
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/documents/parse");
+    for (const [k, v] of Object.entries(authHeaders)) xhr.setRequestHeader(k, v);
 
     const onAbort = () => {
       xhr.abort();

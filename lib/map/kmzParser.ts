@@ -440,6 +440,7 @@ export async function parseKMZBuffer(
   buffer: ArrayBuffer | Buffer,
   fallbackName = "NH-753B Alignment"
 ): Promise<ParsedAlignmentData> {
+  const MAX_KML_BYTES = 50 * 1024 * 1024;
   const zip = await JSZip.loadAsync(buffer);
   const kmlFileName = Object.keys(zip.files).find((name) =>
     name.toLowerCase().endsWith(".kml")
@@ -447,6 +448,13 @@ export async function parseKMZBuffer(
   if (!kmlFileName) {
     throw new Error("No .kml file found inside the KMZ archive");
   }
+  // Zip-bomb guard: refuse archives that declare an oversized KML before inflating it.
+  const declared = (zip.files[kmlFileName] as unknown as { _data?: { uncompressedSize?: number } })
+    ._data?.uncompressedSize;
+  if (typeof declared === "number" && declared > MAX_KML_BYTES) {
+    throw new Error("KML inside the KMZ is too large");
+  }
   const kmlXml = await zip.files[kmlFileName].async("string");
+  if (kmlXml.length > MAX_KML_BYTES) throw new Error("KML inside the KMZ is too large");
   return parseKMLString(kmlXml, fallbackName);
 }

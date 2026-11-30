@@ -133,6 +133,10 @@ export interface ExtractedDocumentData {
   missingSections: string[];
   provider: "gemini" | "groq" | "heuristic";
   extractedAt: Date;
+  /** Partial-extraction notes (windows skipped, budget hit, …). */
+  extractionWarnings?: string[];
+  /** Share of the document's pages actually analysed (0–100). */
+  coveragePct?: number;
 }
 
 // ─── Report (Phase 7) ─────────────────────────────────────────────────────────

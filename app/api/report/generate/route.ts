@@ -1,3 +1,4 @@
+import { guard, readJsonLimited } from "@/lib/server/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { generateStructuredJSON } from "@/lib/ai/llm";
 import type { ApprovalStatus, Observation } from "@/lib/types";
@@ -39,14 +40,18 @@ function determineApprovalStatus(
 }
 
 export async function POST(req: NextRequest) {
+  const g = await guard(req, "report", 10, 60_000);
+  if (g.response) return g.response;
   try {
-    const body = (await req.json()) as {
+    const parsed = await readJsonLimited<{
       projectName?: string;
       highwayCode?: string;
       consistencyScore?: number;
       documentCount?: number;
       observations?: Observation[];
-    };
+    }>(req, 2 * 1024 * 1024);
+    if (parsed.response) return parsed.response;
+    const body = parsed.data;
 
     const projectName = body.projectName || "NHAI Highway Project";
     const highwayCode = body.highwayCode || "NH";

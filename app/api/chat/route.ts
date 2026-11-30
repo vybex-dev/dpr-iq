@@ -3,8 +3,9 @@ import {
   generateDeterministicChatReply,
   type ProjectRAGPayload,
 } from "@/lib/ai/chatContext";
-import { GEMINI_MODEL } from "@/lib/ai/gemini";
 import { GROQ_MODEL } from "@/lib/ai/groq";
+import { geminiUrl } from "@/lib/ai/config";
+import { guard, readJsonLimited } from "@/lib/server/auth";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -20,7 +21,7 @@ interface ChatRequestBody {
   fallbackPayload?: ProjectRAGPayload;
 }
 
-const GEMINI_STREAM_URL = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:streamGenerateContent`;
+const GEMINI_STREAM_URL = geminiUrl(true);
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
 
 function buildSystemPrompt(projectContext: string): string {
@@ -54,10 +55,10 @@ async function streamFromGemini(
   }));
 
   const res = await fetch(
-    `${GEMINI_STREAM_URL}?alt=sse&key=${encodeURIComponent(apiKey)}`,
+    `${GEMINI_STREAM_URL}?alt=sse`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents,
@@ -186,17 +187,23 @@ async function streamFromGroq(
 export async function POST(req: NextRequest) {
   const encoder = new TextEncoder();
 
-  let body: ChatRequestBody;
-  try {
-    body = (await req.json()) as ChatRequestBody;
-  } catch {
-    return new Response(JSON.stringify({ error: "Invalid JSON payload" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
+  const g = await guard(req, "chat", 20, 60_000);
+  if (g.response) return g.response;
 
-  const messages = Array.isArray(body.messages) ? body.messages : [];
+  const parsed = await readJsonLimited<ChatRequestBody>(req, 2 * 1024 * 1024);
+  if (parsed.response) return parsed.response;
+  const body = parsed.data;
+
+  // Bound what a caller can push into the model: last 20 well-formed turns, capped length.
+  const messages: ChatMessageInput[] = (Array.isArray(body.messages) ? body.messages : [])
+    .filter(
+      (m): m is ChatMessageInput =>
+        !!m &&
+        (m.role === "user" || m.role === "assistant") &&
+        typeof m.content === "string"
+    )
+    .slice(-20)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
   if (messages.length === 0) {
     return new Response(JSON.stringify({ error: "messages array is required" }), {
       status: 400,
@@ -204,7 +211,7 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  const projectContext = body.projectContext ?? "";
+  const projectContext = (typeof body.projectContext === "string" ? body.projectContext : "").slice(0, 60000);
   const systemPrompt = buildSystemPrompt(projectContext);
   const lastQuestion = messages[messages.length - 1]?.content ?? "";
 

@@ -1,18 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { guard } from "@/lib/server/auth";
 import { parseKMLString, parseKMZBuffer } from "@/lib/map/kmzParser";
 
 export const runtime = "nodejs";
 
-export async function GET() {
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+export async function GET(req: NextRequest) {
+  const g = await guard(req, "alignment", 30, 60_000);
+  if (g.response) return g.response;
   try {
-    const kmzPath = path.join(
-      process.cwd(),
-      "public",
-      "data",
-      "NH-753B-Alignment-R11.kmz"
-    );
+    // Kept outside /public so it is not served as an unauthenticated static file.
+    const kmzPath = path.join(process.cwd(), "data", "NH-753B-Alignment-R11.kmz");
     const buffer = await fs.readFile(kmzPath);
     const parsed = await parseKMZBuffer(buffer, "NH-753B Alignment R11");
     return NextResponse.json(parsed);
@@ -30,6 +31,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const g = await guard(req, "alignment", 30, 60_000);
+  if (g.response) return g.response;
   try {
     const formData = await req.formData();
     const file = formData.get("file");
@@ -40,6 +43,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (file.size > MAX_UPLOAD_BYTES) {
+      return NextResponse.json({ error: "File too large (max 10 MB)" }, { status: 413 });
+    }
     const fileName = file.name.toLowerCase();
     const arrayBuffer = await file.arrayBuffer();
 

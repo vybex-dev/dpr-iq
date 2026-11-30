@@ -2,6 +2,8 @@ import {
   getDocumentChunks,
   saveExtractedData,
 } from "@/lib/firebase/firestore";
+import { authFetch } from "@/lib/firebase/authFetch";
+import { planExtraction } from "@/lib/ai/extractors/windowing";
 import type { ExtractedDocumentData, ProjectDocument } from "@/lib/types";
 
 export async function runDocumentExtraction(
@@ -12,17 +14,25 @@ export async function runDocumentExtraction(
 }> {
   const chunks = await getDocumentChunks(doc.id, doc.ownerId);
 
-  const res = await fetch("/api/documents/extract", {
+  const inputChunks = chunks.map((c) => ({
+    chunkIndex: c.chunkIndex,
+    pageNumber: c.pageNumber,
+    text: c.text,
+  }));
+
+  // Send only the text windows the model will actually read: keeps the request small
+  // (hosting body limits) and tells the server how much of the document was covered.
+  const plan = planExtraction(inputChunks);
+  const sent = plan.batches.flat();
+
+  const res = await authFetch("/api/documents/extract", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       fileName: doc.fileName,
       category: doc.category,
-      chunks: chunks.map((c) => ({
-        chunkIndex: c.chunkIndex,
-        pageNumber: c.pageNumber,
-        text: c.text,
-      })),
+      chunks: sent,
+      sampling: { coveragePct: plan.coveragePct, warnings: plan.warnings },
     }),
   });
 

@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { guard, readJsonLimited } from "@/lib/server/auth";
 import { runValidationPipeline } from "@/lib/ai/validators";
 import type { ParsedAlignmentData } from "@/lib/map/kmzParser";
 import type { ExtractedDocumentData } from "@/lib/types";
@@ -8,16 +9,20 @@ export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   const encoder = new TextEncoder();
+  const g = await guard(req, "validation", 10, 60_000);
+  if (g.response) return g.response;
 
   let extractedDocs: ExtractedDocumentData[] = [];
   let pageTextsByDoc: Record<string, Record<number, string>> | undefined;
   let alignmentData: ParsedAlignmentData | null | undefined;
   try {
-    const body = (await req.json()) as {
+    const parsed = await readJsonLimited<{
       extractedDocs?: ExtractedDocumentData[];
       pageTextsByDoc?: Record<string, Record<number, string>>;
       alignmentData?: ParsedAlignmentData | null;
-    };
+    }>(req, 8 * 1024 * 1024);
+    if (parsed.response) return parsed.response;
+    const body = parsed.data;
     extractedDocs = Array.isArray(body.extractedDocs)
       ? body.extractedDocs
       : [];

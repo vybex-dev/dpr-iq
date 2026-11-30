@@ -38,7 +38,42 @@ export async function runCompletenessValidator(
     }
   }
 
-  // 2. Surface missing/TBD sections flagged during Phase 3 extraction
+  // 2. Be explicit about documents that were only partly analysed or yielded nothing:
+  //    an absence of findings there is not evidence of compliance.
+  for (const doc of docs) {
+    const empty =
+      doc.tables.length + doc.chainages.length + doc.structures.length +
+        doc.quantities.length + doc.designParams.length === 0;
+    if (empty) {
+      findings.push({
+        checkType: "completeness",
+        severity: "minor",
+        title: `No structured data could be extracted from ${doc.fileName}`,
+        description: `Extraction returned no tables, chainages, structures, quantities or design parameters, so this document was effectively not validated. It may be a scanned image or an unsupported layout.`,
+        sourceDoc: doc.fileName,
+        extractedValue: "Nothing extracted",
+        requiredValue: "Machine-readable content",
+        suggestedAction: "Upload a text-based PDF (not a scan) or re-run extraction.",
+        evidenceKind: "derived",
+        origin: "rule",
+      });
+    } else if (typeof doc.coveragePct === "number" && doc.coveragePct < 100) {
+      findings.push({
+        checkType: "completeness",
+        severity: "advisory",
+        title: `${doc.fileName} was only partially analysed (${doc.coveragePct}% of pages)`,
+        description: `${(doc.extractionWarnings ?? []).join(" ") || "Some pages were not sent to the extraction model."} Findings for this document may be incomplete.`,
+        sourceDoc: doc.fileName,
+        extractedValue: `${doc.coveragePct}% coverage`,
+        requiredValue: "Full-document analysis",
+        suggestedAction: "Raise EXTRACT_MAX_WINDOWS / EXTRACT_BUDGET_MS or split the document, then re-run extraction.",
+        evidenceKind: "derived",
+        origin: "rule",
+      });
+    }
+  }
+
+  // 3. Surface missing/TBD sections flagged during Phase 3 extraction
   for (const doc of docs) {
     for (const missing of doc.missingSections.slice(0, 4)) {
       findings.push({

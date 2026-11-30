@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
+import { guard, readJsonLimited } from "@/lib/server/auth";
 import {
   getSharedReportSnapshot,
   saveSharedReportSnapshot,
@@ -9,13 +10,17 @@ import {
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
+  const g = await guard(req, "share", 20, 60_000);
+  if (g.response) return g.response;
   try {
-    const body = (await req.json()) as {
+    const parsed = await readJsonLimited<{
       projectId?: string;
       report?: SharedReportSnapshot["report"];
       observations?: SharedReportSnapshot["observations"];
       documents?: SharedReportSnapshot["documents"];
-    };
+    }>(req, 4 * 1024 * 1024);
+    if (parsed.response) return parsed.response;
+    const body = parsed.data;
 
     if (!body.projectId || !body.report) {
       return NextResponse.json(

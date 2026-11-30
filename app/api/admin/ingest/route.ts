@@ -6,7 +6,7 @@
  * client-SDK auth rules). Calls AI extractors directly in-process.
  *
  * Body: { uid: string, projectId?: string, dryRun?: boolean }
- * Auth: Bearer nhai-ingest-2026  (set INGEST_SECRET to override)
+ * Auth: Bearer <INGEST_SECRET> (required; no default). In production also needs ENABLE_ADMIN_INGEST=1.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -216,6 +216,12 @@ class FS {
 
 // ── Main handler ──────────────────────────────────────────────────────────────
 export async function POST(req: NextRequest) {
+  // This endpoint reads local files and a service-account key: it must be switched on explicitly
+  // in production (ENABLE_ADMIN_INGEST=1) and is a developer tool otherwise.
+  if (process.env.NODE_ENV === "production" && process.env.ENABLE_ADMIN_INGEST !== "1") {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
   const secret = process.env.INGEST_SECRET?.trim();
   if (!secret) {
     return NextResponse.json(
@@ -237,7 +243,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = (await req.json()) as { uid?: string; projectId?: string; dryRun?: boolean; fsToken?: string };
+  let body: { uid?: string; projectId?: string; dryRun?: boolean; fsToken?: string };
+  try {
+    body = (await req.json()) as typeof body;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+  }
   const { uid, projectId: existingProjectId, dryRun = false, fsToken: providedToken } = body;
 
   if (!uid && !dryRun) return NextResponse.json({ error: "uid required" }, { status: 400 });

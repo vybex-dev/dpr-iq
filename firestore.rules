@@ -1,44 +1,73 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    // Existing document belongs to the caller
+    function owns() {
+      return signedIn() && resource.data.ownerId == request.auth.uid;
+    }
+    // New document is created for the caller
+    function createsOwn() {
+      return signedIn() && request.resource.data.ownerId == request.auth.uid;
+    }
+    // Ownership can never be re-assigned on update
+    function keepsOwner() {
+      return request.resource.data.ownerId == resource.data.ownerId;
+    }
+
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if signedIn() && request.auth.uid == userId;
     }
-    match /projects/{projectId} {
-      allow read, write: if request.auth != null && (
-        resource == null || resource.data.ownerId == request.auth.uid
-      );
-      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid;
+
+    match /projects/{docId} {
+      allow get: if signedIn() && (resource == null || owns());
+      allow list: if owns();
+      allow create: if createsOwn();
+      allow update: if owns() && keepsOwner();
+      allow delete: if owns();
     }
+
     match /documents/{docId} {
-      allow read, write: if request.auth != null && (
-        resource == null || resource.data.ownerId == request.auth.uid
-      );
-      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid;
+      allow get: if signedIn() && (resource == null || owns());
+      allow list: if owns();
+      allow create: if createsOwn();
+      allow update: if owns() && keepsOwner();
+      allow delete: if owns();
     }
-    match /document_chunks/{chunkId} {
-      allow read, write: if request.auth != null && (
-        resource == null || resource.data.ownerId == request.auth.uid
-      );
-      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid;
+
+    match /document_chunks/{docId} {
+      allow get: if signedIn() && (resource == null || owns());
+      allow list: if owns();
+      allow create: if createsOwn();
+      allow update: if owns() && keepsOwner();
+      allow delete: if owns();
     }
+
     match /extracted_data/{docId} {
-      allow read, write: if request.auth != null && (
-        resource == null || resource.data.ownerId == request.auth.uid
-      );
-      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid;
+      allow get: if signedIn() && (resource == null || owns());
+      allow list: if owns();
+      allow create: if createsOwn();
+      allow update: if owns() && keepsOwner();
+      allow delete: if owns();
     }
-    match /observations/{obsId} {
-      allow read, write: if request.auth != null && (
-        resource == null || resource.data.ownerId == request.auth.uid
-      );
-      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid;
+
+    match /observations/{docId} {
+      allow get: if signedIn() && (resource == null || owns());
+      allow list: if owns();
+      allow create: if createsOwn();
+      allow update: if owns() && keepsOwner();
+      allow delete: if owns();
     }
-    match /reports/{reportId} {
-      allow read, write: if request.auth != null && (
-        resource == null || resource.data.ownerId == request.auth.uid
-      );
-      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid;
+
+    match /reports/{docId} {
+      allow get: if signedIn() && (resource == null || owns());
+      allow list: if owns();
+      allow create: if createsOwn();
+      allow update: if owns() && keepsOwner();
+      allow delete: if owns();
     }
   }
 }

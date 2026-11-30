@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { guard, readJsonLimited } from "@/lib/server/auth";
 import {
   parsePdfBuffer,
   parsePlainTextBuffer,
@@ -7,6 +8,8 @@ import {
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
+
+const MAX_FILE_BYTES = 40 * 1024 * 1024;
 
 const ALLOWED_STORAGE_HOSTS = new Set([
   "firebasestorage.googleapis.com",
@@ -27,6 +30,8 @@ function isAllowedFileUrl(rawUrl: string): boolean {
 }
 
 export async function POST(req: NextRequest) {
+  const g = await guard(req, "parse", 20, 60_000);
+  if (g.response) return g.response;
   try {
     const contentType = req.headers.get("content-type") ?? "";
 
@@ -43,16 +48,21 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+      if (file.size > MAX_FILE_BYTES) {
+        return NextResponse.json({ error: "File too large (max 40 MB)" }, { status: 413 });
+      }
       fileName = file.name;
       fileType = file.type || fileType;
       const ab = await file.arrayBuffer();
       buffer = Buffer.from(ab);
     } else {
-      const body = (await req.json()) as {
+      const parsed = await readJsonLimited<{
         fileURL?: string;
         fileName?: string;
         fileType?: string;
-      };
+      }>(req, 64 * 1024);
+      if (parsed.response) return parsed.response;
+      const body = parsed.data;
 
       if (!body.fileURL) {
         return NextResponse.json(
@@ -71,7 +81,11 @@ export async function POST(req: NextRequest) {
       fileName = body.fileName || fileName;
       fileType = body.fileType || fileType;
 
-      const fileRes = await fetch(body.fileURL);
+      // No redirects: an allow-listed host must not be able to bounce us to an internal address.
+      const fileRes = await fetch(body.fileURL, {
+        redirect: "error",
+        signal: AbortSignal.timeout(30_000),
+      });
       if (!fileRes.ok) {
         return NextResponse.json(
           {
@@ -81,7 +95,14 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const declared = Number(fileRes.headers.get("content-length") ?? "0");
+      if (declared > MAX_FILE_BYTES) {
+        return NextResponse.json({ error: "File too large (max 40 MB)" }, { status: 413 });
+      }
       const ab = await fileRes.arrayBuffer();
+      if (ab.byteLength > MAX_FILE_BYTES) {
+        return NextResponse.json({ error: "File too large (max 40 MB)" }, { status: 413 });
+      }
       buffer = Buffer.from(ab);
     }
 

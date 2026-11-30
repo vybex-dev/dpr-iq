@@ -40,6 +40,8 @@ export default function AdminIngestPage() {
     log?: string[];
   } | null>(null);
   const [logLines, setLogLines] = useState<string[]>([]);
+  // The ingest secret is typed by the operator; it is never bundled into client code.
+  const [ingestSecret, setIngestSecret] = useState("");
   const logRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -48,6 +50,7 @@ export default function AdminIngestPage() {
 
   async function runIngest() {
     if (!user) { toast.error("You must be logged in to run ingestion."); return; }
+    if (!ingestSecret.trim()) { toast.error("Enter the ingest secret first."); return; }
     setStatus("running");
     setLogLines(["▶ Starting real PDF ingestion pipeline…", "   This takes 2–4 minutes (7 PDFs × AI extraction)"]);
     setResult(null);
@@ -57,7 +60,7 @@ export default function AdminIngestPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": "Bearer nhai-ingest-2026",
+          "Authorization": `Bearer ${ingestSecret.trim()}`,
         },
         body: JSON.stringify({ uid: user.uid }),
       });
@@ -79,13 +82,14 @@ export default function AdminIngestPage() {
   }
 
   async function dryRun() {
+    if (!ingestSecret.trim()) { toast.error("Enter the ingest secret first."); return; }
     setStatus("running");
     setLogLines(["▶ Starting dry-run (PDF parse only, no AI / no Firestore)…"]);
     setResult(null);
 
     const res = await fetch("/api/admin/ingest", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": "Bearer nhai-ingest-2026" },
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${ingestSecret.trim()}` },
       body: JSON.stringify({ uid: user?.uid || "dry-run", dryRun: true }),
     });
     const json = await res.json();
@@ -148,6 +152,24 @@ export default function AdminIngestPage() {
               {i < arr.length - 1 && <ChevronRight className="w-3.5 h-3.5 text-muted-foreground" />}
             </span>
           ))}
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="ingest-secret" className="text-xs font-medium text-foreground">
+            Ingest secret
+          </label>
+          <input
+            id="ingest-secret"
+            type="password"
+            autoComplete="off"
+            value={ingestSecret}
+            onChange={(e) => setIngestSecret(e.target.value)}
+            placeholder="Value of INGEST_SECRET on the server"
+            className="w-full max-w-sm px-3 py-2 rounded-lg bg-surface-2 border border-border text-xs text-foreground"
+          />
+          <p className="text-[11px] text-muted">
+            Developer tool: also requires ENABLE_ADMIN_INGEST=1 when running in production.
+          </p>
         </div>
 
         {/* Action buttons */}

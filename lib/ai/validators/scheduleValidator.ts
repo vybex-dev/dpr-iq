@@ -1,4 +1,5 @@
 import { generateStructuredJSON } from "@/lib/ai/llm";
+import { groundObservations } from "@/lib/ai/grounding";
 import { formatChainageKm, parseChainageKm } from "@/lib/map/kmzParser";
 import type { ExtractedDocumentData, ExtractedStructure } from "@/lib/types";
 import type { DraftObservation } from "./ircRules";
@@ -27,7 +28,7 @@ Return strictly valid JSON:
     }
   ]
 }
-Report only genuine cross-document discrepancies (max 6).`;
+Report only genuine cross-document discrepancies (max 6). Quote values exactly as they appear in the data; never invent numbers. Schedule A lists EXISTING structures and Schedule B the PROPOSED works, so differing counts between them are not by themselves discrepancies. If nothing is wrong return {"observations": []}.`;
 
 interface NormalizedStructure {
   docName: string;
@@ -141,6 +142,63 @@ function computeDocLengthKm(doc: ExtractedDocumentData): number | null {
   return Number(ranges.reduce((acc, r) => acc + r.len, 0).toFixed(3));
 }
 
+function isFullyAnalysed(doc: ExtractedDocumentData): boolean {
+  return (doc.coveragePct ?? 100) >= 100 && !(doc.extractionWarnings && doc.extractionWarnings.length > 0);
+}
+
+/** Group "present here, absent there" structures into at most one finding per document pair. */
+function pushUnmatched(
+  out: DraftObservation[],
+  items: NormalizedStructure[],
+  from: ExtractedDocumentData,
+  other: ExtractedDocumentData
+) {
+  if (items.length === 0) return;
+  const hasMajor = items.some((i) => isMajorStructureType(i.normType));
+  const severity: DraftObservation["severity"] = hasMajor ? "major" : "minor";
+  const label = (i: NormalizedStructure) => `${i.raw.type} Km ${formatChainageKm(i.km)}`;
+
+  if (items.length <= 3) {
+    for (const it of items) {
+      out.push({
+        checkType: "schedule",
+        severity: isMajorStructureType(it.normType) ? "major" : "minor",
+        title: `${it.raw.type} at Km ${formatChainageKm(it.km)} has no counterpart in ${other.fileName}`,
+        description: `${it.raw.type} at Km ${formatChainageKm(it.km)} (${it.raw.spanArrangement || "unspecified span"}) is listed in ${from.fileName} (p.${it.raw.pageNumber}) but no entry within 250 m was found in ${other.fileName}. Existing and proposed schedules legitimately differ, so confirm whether it is retained, relocated or omitted.`,
+        sourceDoc: `${from.fileName} vs ${other.fileName}`,
+        sourcePage: `Page ${it.raw.pageNumber}`,
+        extractedValue: it.raw.chainage,
+        requiredValue: `No matching entry in ${other.fileName}`,
+        evidenceQuote: it.raw.chainage,
+        codeReference: "NHAI EPC Schedule Completeness",
+        suggestedAction: `Confirm the status of ${label(it)} in ${other.fileName}.`,
+        evidenceKind: "source",
+        origin: "rule",
+      });
+    }
+    return;
+  }
+  const first = items[0];
+  out.push({
+    checkType: "schedule",
+    severity,
+    title: `${items.length} structures in ${from.fileName} have no counterpart in ${other.fileName}`,
+    description: `${items.length} entries (e.g. ${items
+      .slice(0, 5)
+      .map(label)
+      .join(", ")}) appear in ${from.fileName} but not in ${other.fileName}. Existing and proposed schedules legitimately differ, so review whether the difference is intended.`,
+    sourceDoc: `${from.fileName} vs ${other.fileName}`,
+    sourcePage: `Page ${first.raw.pageNumber}`,
+    extractedValue: first.raw.chainage,
+    requiredValue: `No matching entries in ${other.fileName}`,
+    evidenceQuote: first.raw.chainage,
+    codeReference: "NHAI EPC Schedule Completeness",
+    suggestedAction: `Reconcile the structure inventories of ${from.fileName} and ${other.fileName}.`,
+    evidenceKind: "source",
+    origin: "rule",
+  });
+}
+
 export function runDeterministicScheduleChecks(
   docs: ExtractedDocumentData[]
 ): DraftObservation[] {
@@ -179,6 +237,8 @@ export function runDeterministicScheduleChecks(
           requiredValue: "Continuous chainage coverage without gaps",
           codeReference: "NHAI DPR Chainage Continuity",
           suggestedAction: `Verify whether Km ${formatChainageKm(prev.end)}–${formatChainageKm(curr.start)} is a bypass/realignment or missing stretch.`,
+          evidenceKind: "derived",
+          origin: "rule",
         });
       } else if (deltaKm < -0.05) {
         const overlapKm = Math.abs(deltaKm);
@@ -195,6 +255,8 @@ export function runDeterministicScheduleChecks(
           requiredValue: "Non-overlapping chainage stretches",
           codeReference: "NHAI DPR Chainage Continuity",
           suggestedAction: "Reconcile stretch boundaries to eliminate double-counting of length.",
+          evidenceKind: "derived",
+          origin: "rule",
         });
       }
     }
@@ -226,6 +288,8 @@ export function runDeterministicScheduleChecks(
         codeReference: "NHAI EPC Schedule A ↔ Schedule B ↔ DPR",
         suggestedAction:
           "Reconcile start/end chainages and bypass/realignment deductions across Schedules and Main DPR.",
+        evidenceKind: "derived",
+        origin: "rule",
       });
     }
   }
@@ -257,6 +321,7 @@ export function runDeterministicScheduleChecks(
       const A = docsWithStructures[i];
       const B = docsWithStructures[j];
       const matchedB = new Set<number>();
+      const unmatchedA: NormalizedStructure[] = [];
 
       for (const sA of A.items) {
         // Exact match within 50m (0.05 km)
@@ -300,6 +365,8 @@ export function runDeterministicScheduleChecks(
               requiredValue: sB.raw.spanArrangement ?? "",
               codeReference: "NHAI Schedule Structure Inventory",
               suggestedAction: `Confirm approved GAD span arrangement at Km ${formatChainageKm(sA.km)} across both documents.`,
+              evidenceKind: "source",
+              origin: "rule",
             });
           }
 
@@ -320,6 +387,8 @@ export function runDeterministicScheduleChecks(
               requiredValue: sB.raw.width ?? "",
               codeReference: "IRC:5-2015 / Schedule B Structure Width",
               suggestedAction: `Align deck/clear width for ${sA.raw.type} at Km ${formatChainageKm(sA.km)}.`,
+              evidenceKind: "source",
+              origin: "rule",
             });
           }
           continue;
@@ -351,44 +420,25 @@ export function runDeterministicScheduleChecks(
             sourcePage: `Page ${sA.raw.pageNumber}`,
             extractedValue: `Km ${formatChainageKm(sA.km)}`,
             requiredValue: `Km ${formatChainageKm(sB.km)}`,
+            evidenceQuote: sA.raw.chainage,
             codeReference: "NHAI Schedule Chainage Alignment",
             suggestedAction: "Reconcile exact structure chainage with Plan & Profile / KMZ alignment.",
+            evidenceKind: "source",
+            origin: "rule",
           });
         } else {
-          // Missing in B / extra in A
-          findings.push({
-            checkType: "schedule",
-            severity: isMajorStructureType(sA.normType) ? "critical" : "major",
-            title: `${sA.raw.type} at Km ${formatChainageKm(sA.km)} missing in ${B.doc.fileName}`,
-            description: `${sA.raw.type} at Km ${formatChainageKm(sA.km)} (${sA.raw.spanArrangement || "unspecified span"}) appears in ${A.doc.fileName} (p.${sA.raw.pageNumber}) but has no matching entry in ${B.doc.fileName}.`,
-            sourceDoc: `${A.doc.fileName} vs ${B.doc.fileName}`,
-            sourcePage: `Page ${sA.raw.pageNumber}`,
-            extractedValue: `Present in ${A.doc.fileName}`,
-            requiredValue: `Missing in ${B.doc.fileName}`,
-            evidenceQuote: `${sA.raw.type} ${sA.raw.chainage}`,
-            codeReference: "NHAI EPC Schedule Completeness",
-            suggestedAction: `Confirm whether ${sA.raw.type} at Km ${formatChainageKm(sA.km)} is retained, relocated, or omitted in ${B.doc.fileName}.`,
-          });
+          unmatchedA.push(sA);
         }
       }
 
-      // Unmatched structures in B (extra in B / missing in A)
-      for (let k = 0; k < B.items.length; k++) {
-        if (matchedB.has(k)) continue;
-        const sB = B.items[k];
-        findings.push({
-          checkType: "schedule",
-          severity: isMajorStructureType(sB.normType) ? "critical" : "major",
-          title: `${sB.raw.type} at Km ${formatChainageKm(sB.km)} missing in ${A.doc.fileName}`,
-          description: `${sB.raw.type} at Km ${formatChainageKm(sB.km)} (${sB.raw.spanArrangement || "unspecified span"}) appears in ${B.doc.fileName} (p.${sB.raw.pageNumber}) but has no matching entry in ${A.doc.fileName}.`,
-          sourceDoc: `${B.doc.fileName} vs ${A.doc.fileName}`,
-          sourcePage: `Page ${sB.raw.pageNumber}`,
-          extractedValue: `Present in ${B.doc.fileName}`,
-          requiredValue: `Missing in ${A.doc.fileName}`,
-          evidenceQuote: `${sB.raw.type} ${sB.raw.chainage}`,
-          codeReference: "NHAI EPC Schedule Completeness",
-          suggestedAction: `Add or reconcile ${sB.raw.type} at Km ${formatChainageKm(sB.km)} in ${A.doc.fileName}.`,
-        });
+      const unmatchedB = B.items.filter((_, k) => !matchedB.has(k));
+      // A structure absent from the other document is only a *finding* when both documents were
+      // analysed completely and are comparable inventories; schedules list different things
+      // (existing vs proposed), so these are review prompts, grouped per document pair.
+      const reliable = isFullyAnalysed(A.doc) && isFullyAnalysed(B.doc);
+      if (reliable) {
+        pushUnmatched(findings, unmatchedA, A.doc, B.doc);
+        pushUnmatched(findings, unmatchedB, B.doc, A.doc);
       }
     }
   }
@@ -411,42 +461,65 @@ export async function runScheduleValidator(
         sourceDoc: docs[0]?.fileName ?? "Project Workspace",
         suggestedAction:
           "Upload Schedule A, B, C, D and the Main DPR Report and run AI Extraction.",
+        evidenceKind: "derived",
+        origin: "rule",
       },
     ];
   }
 
   const deterministic = runDeterministicScheduleChecks(docs);
 
-  const compactContext = docs
-    .map((d) => ({
+  const compactContext: Array<Record<string, unknown>> = [];
+  let used = 0;
+  for (const d of docs.slice(0, 8)) {
+    const entry = {
       fileName: d.fileName,
       category: d.category,
       summary: d.summary,
       chainages: d.chainages.slice(0, 12),
       structures: d.structures.slice(0, 15),
       designParams: d.designParams.slice(0, 10),
-    }))
-    .slice(0, 8);
+    };
+    const len = JSON.stringify(entry).length;
+    if (used + len > 24000 && compactContext.length > 0) break;
+    compactContext.push(entry);
+    used += len;
+  }
+  const contextText = JSON.stringify(compactContext);
 
   try {
     const { data } = await generateStructuredJSON<{
       observations?: Array<Omit<DraftObservation, "checkType">>;
     }>({
       systemPrompt: SYSTEM_PROMPT,
-      userPrompt: JSON.stringify(compactContext).slice(0, 24000),
+      userPrompt: contextText,
     });
 
-    const aiObs: DraftObservation[] = Array.isArray(data.observations)
+    const known = new Set(docs.map((d) => d.fileName));
+    const candidates: DraftObservation[] = Array.isArray(data.observations)
       ? data.observations
-          .filter((o) => o.title && o.description)
+          .filter(
+            (o) =>
+              o.title &&
+              o.description &&
+              o.sourceDoc &&
+              o.sourceDoc.split(/\s+vs\s+/i).every((n) => known.has(n.trim()))
+          )
           .map((o) => ({
             ...o,
+            severity: o.severity === "critical" ? ("major" as const) : o.severity,
             checkType: "schedule" as const,
-            sourceDoc: o.sourceDoc || "Schedule Cross-Check",
+            evidenceKind: "source" as const,
+            origin: "llm" as const,
           }))
       : [];
 
-    return [...deterministic, ...aiObs];
+    const { kept } = groundObservations(candidates, contextText, {
+      requireExtracted: true,
+      checkRequired: true,
+    });
+
+    return [...deterministic, ...kept];
   } catch {
     return deterministic;
   }

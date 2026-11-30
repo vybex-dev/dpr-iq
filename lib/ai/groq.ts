@@ -1,9 +1,10 @@
-const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
+import { GROQ_API_URL, groqModel, llmMaxRetries, llmTimeoutMs } from "./config";
+import { fetchWithRetry, parseJsonLoose } from "./json";
+
 export const DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b";
 
 export function resolveGroqModel(): string {
-  const configured = process.env.GROQ_MODEL?.trim();
-  if (!configured) return DEFAULT_GROQ_MODEL;
+  const configured = groqModel().trim();
   if (!configured.toLowerCase().includes("qwen")) {
     console.warn(
       `[groq] Non-Qwen GROQ_MODEL "${configured}" is disallowed; using ${DEFAULT_GROQ_MODEL}`
@@ -36,20 +37,24 @@ export async function generateGroqJSON<T = unknown>(
   }
   messages.push({ role: "user", content: options.userPrompt });
 
-  const res = await fetch(GROQ_API_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
+  const res = await fetchWithRetry(
+    GROQ_API_URL,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: resolveGroqModel(),
+        messages,
+        temperature: options.temperature ?? 0.1,
+        max_tokens: options.maxTokens ?? 8192,
+        response_format: { type: "json_object" },
+      }),
     },
-    body: JSON.stringify({
-      model: GROQ_MODEL,
-      messages,
-      temperature: options.temperature ?? 0.1,
-      max_tokens: options.maxTokens ?? 4096,
-      response_format: { type: "json_object" },
-    }),
-  });
+    { timeoutMs: llmTimeoutMs(), retries: llmMaxRetries() }
+  );
 
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
@@ -65,5 +70,5 @@ export async function generateGroqJSON<T = unknown>(
     throw new Error("Groq returned an empty response");
   }
 
-  return JSON.parse(rawText) as T;
+  return parseJsonLoose<T>(rawText);
 }

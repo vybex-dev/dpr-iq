@@ -7,6 +7,7 @@ import {
   saveValidationResults,
   type NewObservationInput,
 } from "@/lib/firebase/firestore";
+import { authFetch } from "@/lib/firebase/authFetch";
 import type { ParsedAlignmentData } from "@/lib/map/kmzParser";
 import type { Observation, Severity } from "@/lib/types";
 
@@ -70,8 +71,21 @@ export function useValidationStream() {
                   ? `${byPage[ch.pageNumber]}\n${ch.text}`
                   : ch.text;
               }
+              // Only pages that extracted records point at can be cited: keeps the request small.
+              const wanted = new Set<number>();
+              for (const r of [
+                ...ed.designParams,
+                ...ed.structures,
+                ...ed.chainages,
+                ...ed.quantities,
+                ...ed.tables,
+              ]) {
+                if (typeof r.pageNumber === "number") wanted.add(r.pageNumber);
+              }
+              const trimmed: Record<number, string> = {};
+              for (const p of wanted) if (byPage[p]) trimmed[p] = byPage[p];
               if (Object.keys(byPage).length > 0) {
-                pageTextsByDoc[ed.fileName] = byPage;
+                pageTextsByDoc[ed.fileName] = trimmed;
               }
             } catch {
               // ignore chunk fetch failures for individual docs
@@ -82,7 +96,7 @@ export function useValidationStream() {
         // Fetch alignment KMZ data for horizontal curve radius/length validation
         let alignmentData: ParsedAlignmentData | null = null;
         try {
-          const alignRes = await fetch("/api/map/alignment");
+          const alignRes = await authFetch("/api/map/alignment");
           if (alignRes.ok) {
             alignmentData = (await alignRes.json()) as ParsedAlignmentData;
           }
@@ -90,7 +104,7 @@ export function useValidationStream() {
           // optional alignment check
         }
 
-        const res = await fetch("/api/validation/stream", {
+        const res = await authFetch("/api/validation/stream", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

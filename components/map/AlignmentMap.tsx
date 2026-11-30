@@ -1,5 +1,6 @@
 "use client";
 
+import { authFetch } from "@/lib/firebase/authFetch";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
 import type LType from "leaflet";
@@ -124,7 +125,7 @@ export function AlignmentMap({ projectId }: AlignmentMapProps) {
     setError(null);
 
     Promise.all([
-      fetch("/api/map/alignment").then(async (r) => {
+      authFetch("/api/map/alignment").then(async (r) => {
         if (!r.ok) {
           const j = (await r.json().catch(() => ({}))) as { error?: string };
           throw new Error(j.error ?? "Failed to load KMZ alignment");
@@ -382,7 +383,7 @@ export function AlignmentMap({ projectId }: AlignmentMapProps) {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const res = await fetch("/api/map/alignment", {
+      const res = await authFetch("/api/map/alignment", {
         method: "POST",
         body: formData,
       });

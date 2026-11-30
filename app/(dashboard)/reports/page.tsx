@@ -1,5 +1,6 @@
 "use client";
 
+import { authFetch } from "@/lib/firebase/authFetch";
 import { useCallback, useEffect, useState } from "react";
 import {
   BarChart3,
@@ -113,7 +114,7 @@ export default function ReportsPage() {
     if (!user || !activeProject) return;
     setGenerating(true);
     try {
-      const res = await fetch("/api/report/generate", {
+      const res = await authFetch("/api/report/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -170,7 +171,7 @@ export default function ReportsPage() {
     if (!activeProject || !report) return;
     setSharing(true);
     try {
-      const res = await fetch("/api/reports/share", {
+      const res = await authFetch("/api/reports/share", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -212,7 +213,7 @@ export default function ReportsPage() {
     if (!report || !emailTo.trim()) return;
     setSendingEmail(true);
     try {
-      const res = await fetch("/api/reports/email", {
+      const res = await authFetch("/api/reports/email", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

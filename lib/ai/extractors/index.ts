@@ -1,6 +1,7 @@
 import { extractTables, type InputChunk } from "./tableExtractor";
 import { extractChainagesAndStructures } from "./chainageExtractor";
 import { extractQuantities } from "./quantityExtractor";
+import { planExtraction } from "./windowing";
 import type { DocumentCategory, ExtractedDocumentData } from "@/lib/types";
 import type { LLMProvider } from "@/lib/ai/llm";
 
@@ -11,16 +12,24 @@ export type ExtractionPayload = Omit<
 
 export async function extractDocumentIntelligence(
   chunks: InputChunk[],
-  meta: { fileName: string; category: DocumentCategory }
+  meta: {
+    fileName: string;
+    category: DocumentCategory;
+    /** Set when the caller already sampled the document (coverage of what was sent). */
+    sampling?: { coveragePct: number; warnings: string[] };
+  }
 ): Promise<ExtractionPayload> {
   if (chunks.length === 0) {
     throw new Error(`No extractable text chunks found in ${meta.fileName}.`);
   }
 
+  // One window plan and one time budget shared by the three extractors.
+  const plan = planExtraction(chunks);
+
   const [tableRes, chainageRes, quantityRes] = await Promise.all([
-    extractTables(chunks, meta.fileName),
-    extractChainagesAndStructures(chunks, meta.fileName),
-    extractQuantities(chunks, meta.fileName),
+    extractTables(chunks, meta.fileName, plan),
+    extractChainagesAndStructures(chunks, meta.fileName, plan),
+    extractQuantities(chunks, meta.fileName, plan),
   ]);
 
   const providers: LLMProvider[] = [
@@ -45,5 +54,7 @@ export async function extractDocumentIntelligence(
     designParams: chainageRes.designParams,
     missingSections: chainageRes.missingSections,
     provider,
+    extractionWarnings: [...(meta.sampling?.warnings ?? []), ...plan.warnings],
+    coveragePct: Math.round((plan.coveragePct * (meta.sampling?.coveragePct ?? 100)) / 100),
   };
 }

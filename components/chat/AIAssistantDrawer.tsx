@@ -1,5 +1,6 @@
 "use client";
 
+import { authFetch } from "@/lib/firebase/authFetch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
@@ -340,7 +341,7 @@ export function AIAssistantDrawer() {
       abortRef.current = controller;
 
       try {
-        const res = await fetch("/api/chat", {
+        const res = await authFetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           signal: controller.signal,

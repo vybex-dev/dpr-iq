@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { guard, readJsonLimited } from "@/lib/server/auth";
 import type { GeneratedReport, Observation } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -26,13 +27,18 @@ function sanitizeShareUrl(raw?: string): string | undefined {
 }
 
 export async function POST(req: NextRequest) {
+  // Sends mail from our sender address: signed-in users only, and tightly rate limited.
+  const g = await guard(req, "email", 5, 10 * 60_000);
+  if (g.response) return g.response;
   try {
-    const body = (await req.json()) as {
+    const parsed = await readJsonLimited<{
       to?: string;
       report?: GeneratedReport;
       observations?: Observation[];
       shareUrl?: string;
-    };
+    }>(req, 1024 * 1024);
+    if (parsed.response) return parsed.response;
+    const body = parsed.data;
 
     const to = body.to?.trim();
     const report = body.report;
@@ -56,7 +62,7 @@ export async function POST(req: NextRequest) {
       (o) => o.severity === "major"
     ).length;
 
-    const subject = `[NHAI DPR-IQ] ${report.highwayCode} Audit Report — ${report.approvalStatus} (${report.consistencyScore}%)`;
+    const subject = `[NHAI DPR-IQ] ${report.highwayCode} Audit Report — ${report.approvalStatus} (${report.consistencyScore}%)`.replace(/[\r\n]+/g, " ").slice(0, 200);
     const plainBody = [
       `NHAI DPR-IQ Technical Audit Summary`,
       `Project: ${report.projectName} (${report.highwayCode})`,

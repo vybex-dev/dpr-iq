@@ -1,10 +1,9 @@
-export const DEFAULT_GEMINI_MODEL = "gemini-2.0-flash";
-export const GEMINI_MODEL =
-  process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+import { geminiModel, geminiUrl, llmMaxRetries, llmTimeoutMs } from "./config";
+import { fetchWithRetry, parseJsonLoose } from "./json";
 
-function getGeminiApiUrl(): string {
-  return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
-}
+export const DEFAULT_GEMINI_MODEL = "gemini-2.0-flash";
+/** Kept for existing imports; prefer geminiModel() from ./config. */
+export const GEMINI_MODEL = geminiModel();
 
 export interface GeminiJSONOptions {
   systemPrompt?: string;
@@ -22,12 +21,7 @@ export async function generateGeminiJSON<T = unknown>(
   }
 
   const body: Record<string, unknown> = {
-    contents: [
-      {
-        role: "user",
-        parts: [{ text: options.userPrompt }],
-      },
-    ],
+    contents: [{ role: "user", parts: [{ text: options.userPrompt }] }],
     generationConfig: {
       temperature: options.temperature ?? 0.1,
       maxOutputTokens: options.maxOutputTokens ?? 8192,
@@ -36,37 +30,38 @@ export async function generateGeminiJSON<T = unknown>(
   };
 
   if (options.systemPrompt) {
-    body.systemInstruction = {
-      parts: [{ text: options.systemPrompt }],
-    };
+    body.systemInstruction = { parts: [{ text: options.systemPrompt }] };
   }
 
-  const res = await fetch(
-    `${getGeminiApiUrl()}?key=${encodeURIComponent(apiKey)}`,
+  // The key travels in a header, never in the URL (URLs end up in logs).
+  const res = await fetchWithRetry(
+    geminiUrl(false),
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify(body),
     },
+    { timeoutMs: llmTimeoutMs(), retries: llmMaxRetries() },
   );
 
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
-    throw new Error(
-      `Gemini API error (${res.status}): ${errText.slice(0, 300)}`,
-    );
+    throw new Error(`Gemini API error (${res.status}): ${errText.slice(0, 300)}`);
   }
 
   const json = (await res.json()) as {
     candidates?: Array<{
       content?: { parts?: Array<{ text?: string }> };
+      finishReason?: string;
     }>;
   };
 
-  const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
+  const rawText = json.candidates?.[0]?.content?.parts
+    ?.map((p) => p.text ?? "")
+    .join("");
   if (!rawText) {
     throw new Error("Gemini returned an empty response");
   }
 
-  return JSON.parse(rawText) as T;
+  return parseJsonLoose<T>(rawText);
 }

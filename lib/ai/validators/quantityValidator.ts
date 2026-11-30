@@ -1,4 +1,5 @@
 import { generateStructuredJSON } from "@/lib/ai/llm";
+import { groundObservations } from "@/lib/ai/grounding";
 import type { ExtractedDocumentData, ExtractedQuantity } from "@/lib/types";
 import type { DraftObservation } from "./ircRules";
 
@@ -25,7 +26,7 @@ Return strictly valid JSON:
     }
   ]
 }
-Only report genuine issues backed by the provided data (max 5). If no quantity data is available, return {"observations": []}.`;
+Only report genuine issues backed by the provided data (max 5). Quote figures exactly as they appear in the data; never invent numbers. The item list is a partial extract (top items only), so do NOT report totals that merely differ from the visible items. If no quantity data is available, return {"observations": []}.`;
 
 /**
  * Parses Indian & standard numeric strings:
@@ -105,21 +106,25 @@ export function runDeterministicBOQChecks(
       const amt = parseIndianNumber(item.amount);
 
       if (isSubtotalRow(item)) {
+        // Only a *surplus* is evidence: extraction keeps just the most significant items, so a
+        // shortfall against the stated subtotal is expected and says nothing about the BOQ.
         if (amt !== null && sectionItemCount >= 2 && sectionSum > 0) {
-          const diff = Math.abs(amt - sectionSum);
+          const diff = sectionSum - amt;
           const relErr = diff / Math.max(amt, sectionSum);
-          if (relErr > 0.01) {
+          if (diff > 0 && relErr > 0.01) {
             findings.push({
               checkType: "quantity",
               severity: relErr > 0.05 ? "critical" : "major",
               title: `BOQ subtotal mismatch for "${item.description.slice(0, 50)}"`,
-              description: `Subtotal row "${item.description}" in ${doc.fileName} (p.${item.pageNumber}) states ${formatINR(amt)}, but sum of preceding ${sectionItemCount} items is ${formatINR(sectionSum)} (Δ = ${formatINR(diff)}).`,
+              description: `Subtotal row "${item.description}" in ${doc.fileName} (p.${item.pageNumber}) states ${formatINR(amt)}, but the preceding ${sectionItemCount} items already sum to ${formatINR(sectionSum)} (exceeding it by ${formatINR(diff)}).`,
               sourceDoc: doc.fileName,
               sourcePage: `Page ${item.pageNumber}`,
               extractedValue: item.amount ?? formatINR(amt),
               requiredValue: formatINR(sectionSum),
               codeReference: "MoRTH / NHAI BOQ Arithmetic",
               suggestedAction: "Re-verify section subtotal summation in the BOQ schedule.",
+              evidenceKind: "source",
+              origin: "rule",
             });
           }
         }
@@ -130,20 +135,22 @@ export function runDeterministicBOQChecks(
 
       if (isGrandTotalRow(item)) {
         if (amt !== null && grandItemCount >= 2 && grandSum > 0) {
-          const diff = Math.abs(amt - grandSum);
+          const diff = grandSum - amt;
           const relErr = diff / Math.max(amt, grandSum);
-          if (relErr > 0.01) {
+          if (diff > 0 && relErr > 0.01) {
             findings.push({
               checkType: "quantity",
               severity: "critical",
               title: `BOQ grand total mismatch in ${doc.fileName}`,
-              description: `Grand total "${item.description}" (p.${item.pageNumber}) states ${formatINR(amt)}, whereas sum of ${grandItemCount} line items is ${formatINR(grandSum)} (Δ = ${formatINR(diff)}).`,
+              description: `Grand total "${item.description}" (p.${item.pageNumber}) states ${formatINR(amt)}, whereas ${grandItemCount} extracted line items already sum to ${formatINR(grandSum)} (exceeding it by ${formatINR(diff)}).`,
               sourceDoc: doc.fileName,
               sourcePage: `Page ${item.pageNumber}`,
               extractedValue: item.amount ?? formatINR(amt),
               requiredValue: formatINR(grandSum),
               codeReference: "MoRTH / NHAI BOQ Grand Total",
               suggestedAction: "Audit all BOQ section totals and carry-forward figures.",
+              evidenceKind: "source",
+              origin: "rule",
             });
           }
         }
@@ -181,6 +188,8 @@ export function runDeterministicBOQChecks(
             requiredValue: formatINR(expected),
             codeReference: "MoRTH / NHAI BOQ Line-Item Arithmetic",
             suggestedAction: `Correct rate, quantity, or extended amount for "${item.description.slice(0, 50)}".`,
+            evidenceKind: "source",
+            origin: "rule",
           });
         }
       }
@@ -199,6 +208,9 @@ export function runDeterministicBOQChecks(
             requiredValue: "Complete quantity, unit, rate, and amount",
             codeReference: "NHAI BOQ Completeness",
             suggestedAction: "Provide itemized quantity and unit rate (or mark explicitly as Lump Sum).",
+            evidenceQuote: item.amount,
+            evidenceKind: "source",
+            origin: "rule",
           });
         }
       }
@@ -223,10 +235,13 @@ export function runDeterministicBOQChecks(
                 description: `"${item.description}" appears multiple times in ${doc.fileName} (p.${prev.item.pageNumber} and p.${item.pageNumber}), risking double-counting in cost estimates.`,
                 sourceDoc: doc.fileName,
                 sourcePage: `Page ${item.pageNumber}`,
-                extractedValue: `${item.amount || item.quantity || "Duplicate entry"} (p.${item.pageNumber})`,
+                extractedValue: item.amount || item.quantity || item.description,
                 requiredValue: `Single consolidated BOQ entry (first on p.${prev.item.pageNumber})`,
                 codeReference: "NHAI BOQ Deduplication",
                 suggestedAction: "Verify whether duplicate entries are distinct sub-schedules or accidental double-counting.",
+                evidenceQuote: item.amount || item.quantity || item.description,
+                evidenceKind: "source",
+                origin: "rule",
               });
             }
           } else {
@@ -248,33 +263,50 @@ export async function runQuantityValidator(
 
   const deterministic = runDeterministicBOQChecks(docsWithQty);
 
-  const context = docsWithQty.map((d) => ({
-    fileName: d.fileName,
-    category: d.category,
-    quantities: d.quantities.slice(0, 25),
-    structuresCount: d.structures.length,
-    chainages: d.chainages.slice(0, 5),
-  }));
+  const context: Array<Record<string, unknown>> = [];
+  let used = 0;
+  for (const d of docsWithQty) {
+    const entry = {
+      fileName: d.fileName,
+      category: d.category,
+      quantities: d.quantities.slice(0, 25),
+      structuresCount: d.structures.length,
+      chainages: d.chainages.slice(0, 5),
+    };
+    const len = JSON.stringify(entry).length;
+    if (used + len > 20000 && context.length > 0) break;
+    context.push(entry);
+    used += len;
+  }
+  const contextText = JSON.stringify(context);
 
   try {
     const { data } = await generateStructuredJSON<{
       observations?: Array<Omit<DraftObservation, "checkType">>;
     }>({
       systemPrompt: SYSTEM_PROMPT,
-      userPrompt: JSON.stringify(context).slice(0, 20000),
+      userPrompt: contextText,
     });
 
-    const aiObs: DraftObservation[] = Array.isArray(data.observations)
+    const known = new Set(docsWithQty.map((d) => d.fileName));
+    const candidates: DraftObservation[] = Array.isArray(data.observations)
       ? data.observations
-          .filter((o) => o.title && o.description)
+          .filter((o) => o.title && o.description && known.has(o.sourceDoc))
           .map((o) => ({
             ...o,
+            severity: o.severity === "critical" ? ("major" as const) : o.severity,
             checkType: "quantity" as const,
-            sourceDoc: o.sourceDoc || docsWithQty[0].fileName,
+            evidenceKind: "source" as const,
+            origin: "llm" as const,
           }))
       : [];
 
-    return [...deterministic, ...aiObs];
+    const { kept } = groundObservations(candidates, contextText, {
+      requireExtracted: true,
+      checkRequired: false,
+    });
+
+    return [...deterministic, ...kept];
   } catch {
     return deterministic;
   }

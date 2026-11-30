@@ -383,7 +383,7 @@ function buildSeededDataset(): {
       id: "D7",
       category: "schedule",
       description: "VUP at Km 155+000 missing in Schedule A",
-      match: (o) => o.checkType === "schedule" && /vup.*missing/i.test(o.title) && /155\+000/.test(o.title),
+      match: (o) => o.checkType === "schedule" && /vup.*(missing|no counterpart)/i.test(o.title) && /155\+000/.test(o.title),
     },
     {
       id: "D8",

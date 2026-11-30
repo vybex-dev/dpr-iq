@@ -4,11 +4,9 @@ import type {
   ExtractedStructure,
   ExtractedDesignParam,
 } from "@/lib/types";
-import {
-  batchChunksByCharLimit,
-  runWithConcurrency,
-  type InputChunk,
-} from "./tableExtractor";
+import { allNumbersGrounded, chainageInText, locatePage } from "@/lib/ai/grounding";
+import { type InputChunk } from "./chunking";
+import { pageMap, planExtraction, runPlanned, windowText, type ExtractionPlan } from "./windowing";
 
 const SYSTEM_PROMPT = `You are a senior NHAI highway engineer analyzing a Detailed Project Report (DPR) or Technical Schedule.
 Extract:
@@ -18,6 +16,7 @@ Extract:
 4. "designParams": geometric/pavement design parameters (design speed, ROW, carriageway width, shoulder width, camber, superelevation, gradient, crust thickness, IRC references like IRC:38, IRC:73, IRC:SP:84).
 5. "missingSections": any expected sections/fields that appear blank, "TBD", "to be decided", or missing.
 
+Copy values exactly as printed in the text; never infer or compute them. Use the page marker "[Page N]" the value appears under.
 Return strictly valid JSON:
 {
   "summary": "string",
@@ -27,9 +26,18 @@ Return strictly valid JSON:
   "missingSections": ["string"]
 }`;
 
+type Raw = {
+  summary?: string;
+  chainages?: ExtractedChainage[];
+  structures?: ExtractedStructure[];
+  designParams?: ExtractedDesignParam[];
+  missingSections?: string[];
+};
+
 export async function extractChainagesAndStructures(
   chunks: InputChunk[],
-  fileName: string
+  fileName: string,
+  plan: ExtractionPlan = planExtraction(chunks)
 ): Promise<{
   summary: string;
   chainages: ExtractedChainage[];
@@ -38,104 +46,105 @@ export async function extractChainagesAndStructures(
   missingSections: string[];
   provider: LLMProvider;
 }> {
-  const batches = batchChunksByCharLimit(chunks, 24000);
-  if (batches.length === 0) {
-    throw new Error(
-      `No text chunks available for chainage/structure extraction (${fileName})`
-    );
+  if (plan.batches.length === 0) {
+    throw new Error(`No text chunks available for chainage/structure extraction (${fileName})`);
   }
 
-  const settled = await runWithConcurrency(batches, 3, async (batch) => {
-    const sampleText = batch
-      .map((c) => `[Page ${c.pageNumber}]\n${c.text}`)
-      .join("\n\n---\n\n")
-      .slice(0, 24500);
-
-    return generateStructuredJSON<{
-      summary?: string;
-      chainages?: ExtractedChainage[];
-      structures?: ExtractedStructure[];
-      designParams?: ExtractedDesignParam[];
-      missingSections?: string[];
-    }>({
+  const { results, errors } = await runPlanned(plan, "Chainages/structures/parameters", (batch) =>
+    generateStructuredJSON<Raw>({
       systemPrompt: SYSTEM_PROMPT,
-      userPrompt: `Document: ${fileName}\n\n${sampleText}`,
-    });
-  });
+      userPrompt: `Document: ${fileName}\n\n${windowText(batch, 24500)}`,
+    }).then((r) => ({ r, batch }))
+  );
 
   const summaries: string[] = [];
   const chainages: ExtractedChainage[] = [];
   const structures: ExtractedStructure[] = [];
   const designParams: ExtractedDesignParam[] = [];
   const missingSectionsSet = new Set<string>();
-
   const seenChainages = new Set<string>();
   const seenStructures = new Set<string>();
   const seenParams = new Set<string>();
-  const errors: string[] = [];
   let provider: LLMProvider = "groq";
-  let successes = 0;
+  let dropped = 0;
 
-  for (const res of settled) {
-    if (res.status === "rejected") {
-      errors.push(res.reason instanceof Error ? res.reason.message : String(res.reason));
-      continue;
-    }
-    successes++;
-    if (res.value.provider === "gemini") provider = "gemini";
-    const data = res.value.data;
+  for (const { value } of results) {
+    const { r, batch } = value;
+    if (r.provider === "gemini") provider = "gemini";
+    const data = r.data;
+    const pages = pageMap(batch);
 
     if (data.summary?.trim() && !summaries.includes(data.summary.trim())) {
       summaries.push(data.summary.trim());
     }
 
-    if (Array.isArray(data.chainages)) {
-      for (const ch of data.chainages) {
-        const key = `${ch.startKm}-${ch.endKm ?? ""}-${ch.pageNumber}`;
-        if (!seenChainages.has(key)) {
-          seenChainages.add(key);
-          chainages.push(ch);
-        }
+    for (const ch of Array.isArray(data.chainages) ? data.chainages : []) {
+      const page = locatePage(
+        pages,
+        ch.pageNumber,
+        (t) => chainageInText(ch.startKm, t) && (!ch.endKm || chainageInText(ch.endKm, t))
+      );
+      if (page === null) {
+        dropped++;
+        continue;
+      }
+      const item = { ...ch, pageNumber: page };
+      const key = `${item.startKm}-${item.endKm ?? ""}-${item.pageNumber}`;
+      if (!seenChainages.has(key)) {
+        seenChainages.add(key);
+        chainages.push(item);
       }
     }
 
-    if (Array.isArray(data.structures)) {
-      for (const st of data.structures) {
-        const key = `${st.type}-${st.chainage}-${st.pageNumber}`;
-        if (!seenStructures.has(key)) {
-          seenStructures.add(key);
-          structures.push(st);
-        }
+    for (const st of Array.isArray(data.structures) ? data.structures : []) {
+      const page = locatePage(pages, st.pageNumber, (t) => chainageInText(st.chainage, t));
+      if (page === null) {
+        dropped++;
+        continue;
+      }
+      const item = { ...st, pageNumber: page };
+      const key = `${item.type}-${item.chainage}-${item.pageNumber}`;
+      if (!seenStructures.has(key)) {
+        seenStructures.add(key);
+        structures.push(item);
       }
     }
 
-    if (Array.isArray(data.designParams)) {
-      for (const dp of data.designParams) {
-        const key = `${dp.parameter}-${dp.value}-${dp.pageNumber}`;
-        if (!seenParams.has(key)) {
-          seenParams.add(key);
-          designParams.push(dp);
-        }
+    for (const dp of Array.isArray(data.designParams) ? data.designParams : []) {
+      // Values with digits must be found on the page; purely textual values are kept as-is.
+      const needsNumbers = /\d/.test(dp.value ?? "");
+      const page = needsNumbers
+        ? locatePage(pages, dp.pageNumber, (t) => allNumbersGrounded(dp.value, t))
+        : dp.pageNumber;
+      if (page === null) {
+        dropped++;
+        continue;
+      }
+      const item = { ...dp, pageNumber: page };
+      const key = `${item.parameter}-${item.value}-${item.pageNumber}`;
+      if (!seenParams.has(key)) {
+        seenParams.add(key);
+        designParams.push(item);
       }
     }
 
-    if (Array.isArray(data.missingSections)) {
-      for (const ms of data.missingSections) {
-        if (ms?.trim()) missingSectionsSet.add(ms.trim());
-      }
+    for (const ms of Array.isArray(data.missingSections) ? data.missingSections : []) {
+      if (ms?.trim()) missingSectionsSet.add(ms.trim());
     }
   }
 
-  if (successes === 0) {
+  if (dropped > 0) {
+    plan.warnings.push(`Chainages/structures/parameters: ${dropped} item(s) dropped because their values were not found in the source pages.`);
+  }
+
+  if (results.length === 0) {
     throw new Error(
-      `Chainage/structure extraction failed for ${fileName}: ${errors[0] || "All batches failed"}`
+      `Chainage/structure extraction failed for ${fileName}: ${errors[0] || "No windows analysed"}`
     );
   }
 
   return {
-    summary:
-      summaries.slice(0, 2).join(" ") ||
-      `Extracted intelligence from ${fileName}.`,
+    summary: summaries.slice(0, 2).join(" ") || `Extracted intelligence from ${fileName}.`,
     chainages,
     structures,
     designParams,

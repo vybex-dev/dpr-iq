@@ -1,13 +1,12 @@
 import { generateStructuredJSON, type LLMProvider } from "@/lib/ai/llm";
+import { allNumbersGrounded, locatePage } from "@/lib/ai/grounding";
 import type { ExtractedQuantity } from "@/lib/types";
-import {
-  batchChunksByCharLimit,
-  runWithConcurrency,
-  type InputChunk,
-} from "./tableExtractor";
+import { type InputChunk } from "./chunking";
+import { pageMap, planExtraction, runPlanned, windowText, type ExtractionPlan } from "./windowing";
 
 const SYSTEM_PROMPT = `You are a highway quantity surveyor reviewing an NHAI DPR, BOQ, or Cost Estimate.
 Extract key BOQ line items, quantities, units, rates, and cost/amount figures (in INR / Lakhs / Crores).
+Copy numbers exactly as printed. Never compute a missing amount or rate; leave the field empty instead.
 Return strictly valid JSON:
 {
   "quantities": [
@@ -26,57 +25,54 @@ Return up to 25 most significant items per batch. If no quantities or cost figur
 
 export async function extractQuantities(
   chunks: InputChunk[],
-  fileName: string
+  fileName: string,
+  plan: ExtractionPlan = planExtraction(chunks)
 ): Promise<{ quantities: ExtractedQuantity[]; provider: LLMProvider }> {
-  const batches = batchChunksByCharLimit(chunks, 22000);
-  if (batches.length === 0) {
-    throw new Error(
-      `No text chunks available for quantity extraction (${fileName})`
-    );
+  if (plan.batches.length === 0) {
+    throw new Error(`No text chunks available for quantity extraction (${fileName})`);
   }
 
-  const settled = await runWithConcurrency(batches, 3, async (batch) => {
-    const sampleText = batch
-      .map((c) => `[Page ${c.pageNumber}]\n${c.text}`)
-      .join("\n\n---\n\n")
-      .slice(0, 22500);
-
-    return generateStructuredJSON<{ quantities?: ExtractedQuantity[] }>({
+  const { results, errors } = await runPlanned(plan, "Quantities", (batch) =>
+    generateStructuredJSON<{ quantities?: ExtractedQuantity[] }>({
       systemPrompt: SYSTEM_PROMPT,
-      userPrompt: `Document: ${fileName}\n\n${sampleText}`,
-    });
-  });
+      userPrompt: `Document: ${fileName}\n\n${windowText(batch, 22500)}`,
+    }).then((r) => ({ r, batch }))
+  );
 
   const quantities: ExtractedQuantity[] = [];
   const seen = new Set<string>();
-  const errors: string[] = [];
   let provider: LLMProvider = "groq";
-  let successes = 0;
+  let dropped = 0;
 
-  for (const res of settled) {
-    if (res.status === "rejected") {
-      errors.push(res.reason instanceof Error ? res.reason.message : String(res.reason));
-      continue;
-    }
-    successes++;
-    if (res.value.provider === "gemini") provider = "gemini";
-    const batchItems = Array.isArray(res.value.data.quantities)
-      ? res.value.data.quantities.filter((q) => q.description)
-      : [];
+  for (const { value } of results) {
+    const { r, batch } = value;
+    if (r.provider === "gemini") provider = "gemini";
+    const pages = pageMap(batch);
+    const items = Array.isArray(r.data.quantities) ? r.data.quantities.filter((q) => q.description) : [];
 
-    for (const q of batchItems) {
-      const key = `${q.itemCode ?? ""}-${q.description}-${q.pageNumber}`;
+    for (const q of items) {
+      const claim = [q.quantity, q.rate, q.amount].filter(Boolean).join(" ");
+      let page = q.pageNumber;
+      if (claim) {
+        const found = locatePage(pages, q.pageNumber, (t) => allNumbersGrounded(claim, t));
+        if (found === null) {
+          dropped++;
+          continue;
+        }
+        page = found;
+      }
+      const item = { ...q, pageNumber: page };
+      const key = `${item.itemCode ?? ""}-${item.description}-${item.pageNumber}`;
       if (!seen.has(key)) {
         seen.add(key);
-        quantities.push(q);
+        quantities.push(item);
       }
     }
   }
+  if (dropped > 0) plan.warnings.push(`Quantities: ${dropped} line item(s) dropped because their figures were not found in the source pages.`);
 
-  if (successes === 0) {
-    throw new Error(
-      `Quantity extraction failed for ${fileName}: ${errors[0] || "All batches failed"}`
-    );
+  if (results.length === 0) {
+    throw new Error(`Quantity extraction failed for ${fileName}: ${errors[0] || "No windows analysed"}`);
   }
 
   return { quantities, provider };

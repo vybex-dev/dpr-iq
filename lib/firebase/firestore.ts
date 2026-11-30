@@ -412,6 +412,10 @@ export async function getExtractedDataByDocument(
       : [],
     provider: data.provider ?? "gemini",
     extractedAt: toDate(data.extractedAt),
+    extractionWarnings: Array.isArray(data.extractionWarnings)
+      ? data.extractionWarnings.map(String)
+      : undefined,
+    coveragePct: typeof data.coveragePct === "number" ? data.coveragePct : undefined,
   };
 }
 
@@ -445,6 +449,10 @@ export async function getExtractedDataByProject(
         : [],
       provider: data.provider ?? "gemini",
       extractedAt: toDate(data.extractedAt),
+      extractionWarnings: Array.isArray(data.extractionWarnings)
+        ? data.extractionWarnings.map(String)
+        : undefined,
+      coveragePct: typeof data.coveragePct === "number" ? data.coveragePct : undefined,
     };
   });
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { guard } from "@/lib/server/auth";
 
 export const runtime = "nodejs";
 
@@ -30,6 +31,8 @@ async function findPdfByName(safeName: string): Promise<string | null> {
 }
 
 export async function GET(req: NextRequest) {
+  const g = await guard(req, "pdf", 60, 60_000);
+  if (g.response) return g.response;
   const rawName = req.nextUrl.searchParams.get("fileName") ?? "";
   const safeName = path.basename(rawName).trim();
 
@@ -52,7 +55,7 @@ export async function GET(req: NextRequest) {
       "Content-Type": "application/pdf",
       "Content-Disposition": `inline; filename="${headerSafeName}"`,
       "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "public, max-age=3600",
+      "Cache-Control": "private, max-age=3600",
     },
   });
 }

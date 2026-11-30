@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { authFetch, getAuthHeaders } from "@/lib/firebase/authFetch";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   ChevronLeft,
@@ -101,6 +102,24 @@ export function EvidenceModal({
     return `${base}#page=${pageNum}`;
   }, [sourceDocument?.fileURL, localFallbackUrl, pageNum]);
 
+  // Local PDFs come from an authenticated API route, so a plain link would be rejected:
+  // fetch with the user's token and open the blob instead.
+  const openSource = useCallback(
+    async (e: React.MouseEvent<HTMLAnchorElement>) => {
+      if (!jumpUrl.startsWith("/api/")) return;
+      e.preventDefault();
+      try {
+        const res = await authFetch(jumpUrl.split("#")[0]);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blobUrl = URL.createObjectURL(await res.blob());
+        window.open(`${blobUrl}#page=${pageNum}`, "_blank", "noopener");
+      } catch {
+        setPdfError("Unable to open the source PDF.");
+      }
+    },
+    [jumpUrl, pageNum]
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -127,12 +146,21 @@ export function EvidenceModal({
             ? sourceDocument.fileURL
             : localFallbackUrl;
 
+        // The local fallback is an authenticated API route; remote storage URLs are not sent our token.
+        const authHeaders = await getAuthHeaders();
         let pdfDoc;
         try {
-          pdfDoc = await pdfjsLib.getDocument({ url: primaryUrl }).promise;
+          pdfDoc = await pdfjsLib.getDocument(
+            primaryUrl === localFallbackUrl
+              ? { url: primaryUrl, httpHeaders: authHeaders }
+              : { url: primaryUrl }
+          ).promise;
         } catch {
           if (primaryUrl !== localFallbackUrl) {
-            pdfDoc = await pdfjsLib.getDocument({ url: localFallbackUrl }).promise;
+            pdfDoc = await pdfjsLib.getDocument({
+              url: localFallbackUrl,
+              httpHeaders: authHeaders,
+            }).promise;
           } else {
             throw new Error("Unable to load source PDF binary.");
           }
@@ -239,6 +267,7 @@ export function EvidenceModal({
           <div className="flex items-center gap-2">
             <a
               href={jumpUrl}
+              onClick={openSource}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover transition-colors"
@@ -412,6 +441,7 @@ export function EvidenceModal({
                   <p className="text-xs text-muted">{pdfError}</p>
                   <a
                     href={jumpUrl}
+                    onClick={openSource}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white"

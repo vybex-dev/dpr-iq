@@ -1,66 +1,14 @@
 import { generateStructuredJSON, type LLMProvider } from "@/lib/ai/llm";
+import { numbersIn, hasNumberToken } from "@/lib/ai/grounding";
 import type { ExtractedTable } from "@/lib/types";
+import { type InputChunk } from "./chunking";
+import { pageMap, planExtraction, runPlanned, windowText, type ExtractionPlan } from "./windowing";
 
-export interface InputChunk {
-  pageNumber: number;
-  text: string;
-  chunkIndex: number;
-}
-
-export function batchChunksByCharLimit(
-  chunks: InputChunk[],
-  maxChars = 22000
-): InputChunk[][] {
-  if (chunks.length === 0) return [];
-  const batches: InputChunk[][] = [];
-  let current: InputChunk[] = [];
-  let currentChars = 0;
-
-  for (const chunk of chunks) {
-    const chunkLen = chunk.text.length + 32;
-    if (current.length > 0 && currentChars + chunkLen > maxChars) {
-      batches.push(current);
-      current = [];
-      currentChars = 0;
-    }
-    current.push(chunk);
-    currentChars += chunkLen;
-  }
-
-  if (current.length > 0) batches.push(current);
-  return batches;
-}
-
-export async function runWithConcurrency<T, R>(
-  items: T[],
-  limit: number,
-  worker: (item: T, index: number) => Promise<R>
-): Promise<PromiseSettledResult<R>[]> {
-  const results: PromiseSettledResult<R>[] = new Array(items.length);
-  let nextIndex = 0;
-
-  async function runNext(): Promise<void> {
-    while (nextIndex < items.length) {
-      const idx = nextIndex++;
-      try {
-        const value = await worker(items[idx], idx);
-        results[idx] = { status: "fulfilled", value };
-      } catch (reason) {
-        results[idx] = { status: "rejected", reason };
-      }
-    }
-  }
-
-  const workers = Array.from(
-    { length: Math.min(limit, items.length) },
-    () => runNext()
-  );
-  await Promise.all(workers);
-  return results;
-}
+export { batchChunksByCharLimit, runWithConcurrency, type InputChunk } from "./chunking";
 
 const SYSTEM_PROMPT = `You are a civil engineering & NHAI DPR document parser.
 Extract any tabular data (schedules, chainage tables, structure inventories, geometric design tables, BOQ tables) from the provided pages.
+Copy cell values exactly as printed; never compute or invent values.
 Return strictly valid JSON matching:
 {
   "tables": [
@@ -76,48 +24,44 @@ Keep rows concise (max 15 rows per table, max 8 tables per batch). If no clear t
 
 export async function extractTables(
   chunks: InputChunk[],
-  fileName: string
+  fileName: string,
+  plan: ExtractionPlan = planExtraction(chunks)
 ): Promise<{ tables: ExtractedTable[]; provider: LLMProvider }> {
-  const batches = batchChunksByCharLimit(chunks, 24000);
-  if (batches.length === 0) {
+  if (plan.batches.length === 0) {
     throw new Error(`No text chunks available for table extraction (${fileName})`);
   }
 
-  const settled = await runWithConcurrency(batches, 3, async (batch) => {
-    const sampleText = batch
-      .map((c) => `[Page ${c.pageNumber}]\n${c.text}`)
-      .join("\n\n---\n\n")
-      .slice(0, 24500);
-
-    return generateStructuredJSON<{ tables?: ExtractedTable[] }>({
+  const { results, errors } = await runPlanned(plan, "Tables", (batch) =>
+    generateStructuredJSON<{ tables?: ExtractedTable[] }>({
       systemPrompt: SYSTEM_PROMPT,
-      userPrompt: `Document: ${fileName}\n\n${sampleText}`,
-    });
-  });
+      userPrompt: `Document: ${fileName}\n\n${windowText(batch, 24500)}`,
+    }).then((r) => ({ r, batch }))
+  );
 
   const tables: ExtractedTable[] = [];
   const seen = new Set<string>();
-  const errors: string[] = [];
   let provider: LLMProvider = "groq";
-  let successes = 0;
+  let dropped = 0;
 
-  for (const res of settled) {
-    if (res.status === "rejected") {
-      errors.push(res.reason instanceof Error ? res.reason.message : String(res.reason));
-      continue;
-    }
-    successes++;
-    if (res.value.provider === "gemini") provider = "gemini";
-    const batchTables = Array.isArray(res.value.data.tables)
-      ? res.value.data.tables.filter(
-          (t) =>
-            Array.isArray(t.headers) &&
-            t.headers.length > 0 &&
-            Array.isArray(t.rows)
+  for (const { value } of results) {
+    const { r, batch } = value;
+    if (r.provider === "gemini") provider = "gemini";
+    const pages = pageMap(batch);
+    const batchTables = Array.isArray(r.data.tables)
+      ? r.data.tables.filter(
+          (t) => Array.isArray(t.headers) && t.headers.length > 0 && Array.isArray(t.rows)
         )
       : [];
 
     for (const t of batchTables) {
+      // Every number in the table must exist on the cited page (or the window as a whole).
+      const nums = numbersIn(t.rows.flat().join(" "));
+      const pageText = pages.get(t.pageNumber) ?? [...pages.values()].join("\n");
+      const bad = nums.filter((n) => !hasNumberToken(pageText, n)).length;
+      if (nums.length > 0 && bad / nums.length > 0.2) {
+        dropped++;
+        continue;
+      }
       const key = `${t.pageNumber}::${(t.title ?? "").trim()}::${t.headers.join("|")}`;
       if (!seen.has(key)) {
         seen.add(key);
@@ -125,11 +69,10 @@ export async function extractTables(
       }
     }
   }
+  if (dropped > 0) plan.warnings.push(`Tables: ${dropped} table(s) dropped because their numbers were not found in the source pages.`);
 
-  if (successes === 0) {
-    throw new Error(
-      `Table extraction failed for ${fileName}: ${errors[0] || "All batches failed"}`
-    );
+  if (results.length === 0) {
+    throw new Error(`Table extraction failed for ${fileName}: ${errors[0] || "No windows analysed"}`);
   }
 
   return { tables, provider };
