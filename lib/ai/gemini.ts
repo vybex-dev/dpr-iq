@@ -1,7 +1,7 @@
 import { geminiModel, geminiUrl, llmMaxRetries, llmTimeoutMs } from "./config";
 import { fetchWithRetry, parseJsonLoose } from "./json";
 
-export const DEFAULT_GEMINI_MODEL = "gemini-2.0-flash";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 /** Kept for existing imports; prefer geminiModel() from ./config. */
 export const GEMINI_MODEL = geminiModel();
 

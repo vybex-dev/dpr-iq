@@ -204,7 +204,7 @@ export default function DashboardPage() {
           className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-border bg-surface shadow-subtle text-xs text-muted font-medium"
         >
           <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span>Gemini 2.0 Flash + Groq</span>
+          <span>Gemini 3.8 Flash + Qwen</span>
           <span className="text-border">|</span>
           <span className="font-mono text-[11px] text-foreground font-semibold">
             READY

@@ -2,7 +2,7 @@
  * Central AI/provider configuration. Everything is overridable via env so a
  * model retirement or a quota change never needs a code edit.
  *
- *   GEMINI_MODEL          default: gemini-2.0-flash
+ *   GEMINI_MODEL          default: gemini-3.8-flash
  *   GROQ_MODEL            default: qwen/qwen3.8-27b (must be a Qwen model, as before)
  *   LLM_TIMEOUT_MS        per-request timeout, default 40000
  *   LLM_MAX_RETRIES       retries on 429/5xx/timeouts, default 2
@@ -20,7 +20,7 @@ function intEnv(name: string, fallback: number): number {
 }
 
 export function geminiModel(): string {
-  return process.env.GEMINI_MODEL || "gemini-2.0-flash";
+  return process.env.GEMINI_MODEL || "gemini-3.8-flash";
 }
 
 export function geminiUrl(stream = false): string {

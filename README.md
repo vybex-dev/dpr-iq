@@ -135,7 +135,7 @@ firebase deploy --only firestore:rules,storage
 | Variable | Purpose |
 | --- | --- |
 | `NEXT_PUBLIC_FIREBASE_*` | Firebase web-app configuration |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Primary LLM (default `gemini-2.0-flash`) |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Primary LLM (default `gemini-3.8-flash`) |
 | `GROQ_API_KEY`, `GROQ_MODEL` | Fallback LLM (Qwen models only) |
 | `LLM_TIMEOUT_MS`, `LLM_MAX_RETRIES` | Per-call timeout and retries |
 | `EXTRACT_MAX_WINDOWS`, `EXTRACT_WINDOW_CHARS`, `EXTRACT_CONCURRENCY`, `EXTRACT_BUDGET_MS` | Per-document extraction limits |

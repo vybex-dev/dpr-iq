@@ -21,27 +21,29 @@ const STEPS = [
     step: "02",
     icon: UploadCloud,
     title: "Upload & Parse DPR PDFs",
-    desc: "Drag-and-drop DPR chapters, Schedules A–D, BOQs, and alignment drawings. PDFs are automatically chunked by page and stored in Firestore.",
+    desc: "Drag-and-drop DPR chapters, Schedules A–D, BOQs (PDF or Excel) and the alignment KMZ/KML. Text is chunked page by page and stored in Firestore.",
   },
   {
     step: "03",
     icon: Sparkles,
     title: "Extract Structured Intelligence",
-    desc: "Click 'Extract AI' on any document to pull chainages, bridge/culvert inventories, IRC geometric parameters, and BOQ tables using Gemini 2.0 Flash.",
+    desc: "Click 'Extract AI' on any document to pull chainages, bridge/culvert inventories, IRC geometric parameters, and BOQ tables using Gemini 3.8 Flash (Qwen on Groq as fallback).",
   },
   {
     step: "04",
     icon: CheckSquare,
     title: "Run Live Validation & Export Report",
-    desc: "Stream real-time IRC compliance and cross-schedule checks, inspect evidence drawers, and export an NHAI-branded PDF audit report.",
+    desc: "Stream IRC compliance, cross-schedule and BOQ checks, open the evidence for each finding, accept / reject / edit it as the reviewing officer, then generate and export the audit report.",
   },
 ];
 
 const IRC_CODES = [
   { code: "IRC:73-1980", scope: "Geometric Design Standards for Rural (Non-Urban) Highways" },
-  { code: "IRC:38-1988", scope: "Guidelines for Design of Horizontal Curves & Superelevation" },
-  { code: "IRC:SP:84-2019", scope: "Manual of Specifications & Standards for Four-Laning of Highways" },
+  { code: "IRC:38-1988", scope: "Guidelines for Design of Horizontal Curves for Highways & Design Tables" },
+  { code: "IRC:SP:84-2019", scope: "Manual of Specifications & Standards for Four-Laning of Highways (PPP)" },
   { code: "IRC:37-2018", scope: "Guidelines for the Design of Flexible Pavements" },
+  { code: "IRC:5-2015", scope: "Standard Specifications & Code of Practice for Road Bridges (General Features of Design)" },
+  { code: "MoRTH Specifications (5th Rev.)", scope: "Specifications for Road and Bridge Works" },
 ];
 
 export default function HelpPage() {

@@ -225,7 +225,7 @@ export async function POST(req: NextRequest) {
       try {
         let streamed = false;
 
-        // 1. Primary: Gemini 2.0 Flash SSE
+        // 1. Primary: Gemini SSE
         if (process.env.GEMINI_API_KEY) {
           try {
             send("meta", { provider: "gemini" });
