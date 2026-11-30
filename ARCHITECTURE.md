@@ -58,7 +58,7 @@ POST /api/report/generate → NHAI-Branded Audit Report + Vector PDF / XLSX Expo
 
 ## 3. Tech Stack & Model Configuration
 - **Frontend:** Next.js 16 (App Router), TypeScript, Tailwind CSS v4, Framer Motion, Zustand, Leaflet
-- **Primary LLM:** Google Gemini (`GEMINI_MODEL`, default `gemini-2.0-flash`) for structured JSON extraction & audit
+- **Primary LLM:** Google Gemini (`GEMINI_MODEL`, default `gemini-3.8-flash`) for structured JSON extraction & audit
 - **Fallback LLM:** Groq Qwen-only (`GROQ_MODEL`, default `qwen/qwen3.8-27b`; non-Qwen IDs are rejected)
 - **Backend & Storage:** Next.js API Routes (Node.js runtime + SSE streaming), Firebase Auth, Cloud Firestore, Firebase Storage
 - **Parsers:** `pdf-parse` (PDF), `xlsx` (native Excel), `jszip` + `fast-xml-parser` (KMZ/KML alignment)
