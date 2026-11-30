@@ -4,7 +4,7 @@
 
 ### Evidence-backed AI review of National Highway Detailed Project Reports
 
-*Every page reviewed. Every discrepancy flagged. Every claim backed by evidence.*
+_Every page reviewed. Every discrepancy flagged. Every claim backed by evidence._
 
 **NHAI Innovation Hackathon 8.0 — Automated DPR Review & Validation**
 
@@ -27,20 +27,20 @@ A National Highway DPR runs to thousands of pages: reports, technical schedules,
 
 DPR-IQ reads a project's documents, extracts the facts that matter, runs **deterministic engineering checks** over them, and produces **structured observations that each cite their evidence**. It assists the reviewing officer; it does not replace them.
 
-| NHAI requirement (hackathon notice) | How DPR-IQ addresses it |
-| --- | --- |
-| Automated information extraction | PDF and Excel parsing, then LLM extraction of tables, chainages, structures, design parameters and BOQ items, with every value checked against the source page |
-| Technical validation against IRC / MoRTH | 45-rule data pack (IRC:73, IRC:38, IRC:SP:84, IRC:5, IRC:37, MoRTH) with unit normalisation, terrain / speed / lane conditions, hard vs advisory limits |
-| Technical schedule validation | Chainage-normalised cross-checks across Schedules A / B / C / D, the DPR report and BOQ: chainage shifts, span and width mismatches, length totals, gaps and overlaps |
-| Completeness and consistency | Document-set completeness matrix, missing / TBD sections, partial-analysis warnings |
-| Structured, evidenced observations | Every finding carries document, page, extracted value, required value, code clause, severity, confidence and a suggested action |
-| Severity classification | Critical / Major / Minor / Advisory |
-| No unsupported assertions | **"No quote, no finding"** gate: a finding is dropped unless its quote and numbers exist on the cited page |
-| Assist the officer, not replace | Accept / Reject / Edit workflow with reviewer name, timestamp and note; all findings are marked for review |
+| NHAI requirement (hackathon notice)      | How DPR-IQ addresses it                                                                                                                                               |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Automated information extraction         | PDF and Excel parsing, then LLM extraction of tables, chainages, structures, design parameters and BOQ items, with every value checked against the source page        |
+| Technical validation against IRC / MoRTH | 45-rule data pack (IRC:73, IRC:38, IRC:SP:84, IRC:5, IRC:37, MoRTH) with unit normalisation, terrain / speed / lane conditions, hard vs advisory limits               |
+| Technical schedule validation            | Chainage-normalised cross-checks across Schedules A / B / C / D, the DPR report and BOQ: chainage shifts, span and width mismatches, length totals, gaps and overlaps |
+| Completeness and consistency             | Document-set completeness matrix, missing / TBD sections, partial-analysis warnings                                                                                   |
+| Structured, evidenced observations       | Every finding carries document, page, extracted value, required value, code clause, severity, confidence and a suggested action                                       |
+| Severity classification                  | Critical / Major / Minor / Advisory                                                                                                                                   |
+| No unsupported assertions                | **"No quote, no finding"** gate: a finding is dropped unless its quote and numbers exist on the cited page                                                            |
+| Assist the officer, not replace          | Accept / Reject / Edit workflow with reviewer name, timestamp and note; all findings are marked for review                                                            |
 
 ## 3. What makes it different
 
-1. **Evidence gate, not a chatbot.** The model never decides alone. Findings must be grounded: every number and chainage in a quote must appear on the cited page, otherwise the finding is discarded. LLM-originated findings get lower confidence and can never be *Critical*.
+1. **Evidence gate, not a chatbot.** The model never decides alone. Findings must be grounded: every number and chainage in a quote must appear on the cited page, otherwise the finding is discarded. LLM-originated findings get lower confidence and can never be _Critical_.
 2. **Deterministic first, LLM second.** Compliance maths (IRC thresholds, BOQ arithmetic, chainage matching) is plain code that is reproducible and testable. The LLM extracts text and adds secondary audit findings.
 3. **Honest about uncertainty.** Confidence reflects how a finding was produced (source quote, derived value, LLM judgement, estimated geometry). Partially analysed documents are reported, and values the engine cannot evaluate safely go to a "needs manual check" advisory instead of a guess.
 4. **Geometry from the alignment file.** Horizontal curves are fitted from the KMZ centre-line and compared with IRC:73 radii (ruling vs absolute minimum). Estimates are labelled as such, and the assumed design speed is disclosed.
@@ -75,21 +75,24 @@ A deeper write-up (validation logic, limits) is in [`ARCHITECTURE.md`](ARCHITECT
 ## 5. Validation engine in detail
 
 **Technical (IRC / MoRTH)**
+
 - 45 rules, evaluated only when the terrain, lane count and design speed fit; the most specific matching rule wins.
 - Hard limits raise a finding at the rule's severity; typical-practice ranges raise only an advisory.
 - Handles units (`mm`/`m`/`km`, `km/h`, `%`, `MPa`, `M30`), `1 in N` gradients, ranges and `2 x 250` style values.
-- Skips *existing-condition* rows and hilly / built-up stretches that plain-terrain rules do not cover.
+- Skips _existing-condition_ rows and hilly / built-up stretches that plain-terrain rules do not cover.
 - Horizontal curves: ruling minimum (e.g. 360 m at 100 km/h) vs absolute minimum (next lower speed tier); radii between the two are advisories only.
 
 **Schedule cross-check**
+
 - Normalises `Km 128+450`, `Ch. 142.110` and similar notations, then matches structures within 50 m and reports shifts within 250 m.
 - Compares span arrangements, widths, total lengths, and chainage gaps or overlaps.
 - "Present in one schedule, absent in the other" is grouped per document pair and downgraded, because existing and proposed schedules legitimately differ.
 
 **BOQ**
+
 - Parses Indian number formats (`12,34,567.89`, Lakh, Crore, ₹/Rs/INR).
 - Checks `quantity × rate ≈ amount`, flags duplicate items and priced items with a missing quantity or rate.
-- Section and grand totals are flagged only when the extracted items already *exceed* the stated total, since extraction keeps only the most significant lines.
+- Section and grand totals are flagged only when the extracted items already _exceed_ the stated total, since extraction keeps only the most significant lines.
 
 **Scoring** — a 0–100 consistency score that falls steadily with severity-weighted findings and is scaled by how much of the expected document set and signal types were actually available.
 
@@ -97,11 +100,11 @@ A deeper write-up (validation logic, limits) is in [`ARCHITECTURE.md`](ARCHITECT
 
 `npm run eval` runs the deterministic engine on a clean NH-753B baseline plus **10 seeded defects** (curve radius, camber range, ruling gradient, bridge width, span mismatch, chainage shift, missing structure, chainage gap, BOQ arithmetic, duplicate BOQ item).
 
-| Metric | Result |
-| --- | --- |
-| Clean-baseline false positives | 0 |
-| Seeded defects detected | 10 / 10 |
-| Precision / Recall / F1 | 90.9 % / 100 % / 95.2 % |
+| Metric                         | Result                  |
+| ------------------------------ | ----------------------- |
+| Clean-baseline false positives | 0                       |
+| Seeded defects detected        | 10 / 10                 |
+| Precision / Recall / F1        | 90.9 % / 100 % / 95.2 % |
 
 > The seeded set is synthetic and small. Treat these figures as a regression test for the engine, not as accuracy on real DPRs. Accuracy on real submissions depends on extraction quality and on expert verification of the rule pack.
 
@@ -118,7 +121,7 @@ A deeper write-up (validation logic, limits) is in [`ARCHITECTURE.md`](ARCHITECT
 **Prerequisites:** Node.js 20+, a Firebase project (Google sign-in enabled, Firestore), and a Gemini API key. A Groq key is optional (fallback).
 
 ```bash
-git clone <your-repo-url> && cd dpr-iq
+git clone https://github.com/vybex-dev/dpr-iq.git && cd dpr-iq
 npm install
 cp .env.example .env.local      # fill in the values
 npm run dev                     # http://localhost:3000
@@ -132,16 +135,16 @@ firebase deploy --only firestore:rules,storage
 
 ### Environment variables
 
-| Variable | Purpose |
-| --- | --- |
-| `NEXT_PUBLIC_FIREBASE_*` | Firebase web-app configuration |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Primary LLM (default `gemini-3.8-flash`) |
-| `GROQ_API_KEY`, `GROQ_MODEL` | Fallback LLM (Qwen models only) |
-| `LLM_TIMEOUT_MS`, `LLM_MAX_RETRIES` | Per-call timeout and retries |
-| `EXTRACT_MAX_WINDOWS`, `EXTRACT_WINDOW_CHARS`, `EXTRACT_CONCURRENCY`, `EXTRACT_BUDGET_MS` | Per-document extraction limits |
-| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Optional: emailing reports |
-| `INGEST_SECRET`, `ENABLE_ADMIN_INGEST` | Optional developer ingest console |
-| `DPR_IQ_DEV_AUTH_BYPASS=1` | Local development without Firebase credentials only; ignored in production |
+| Variable                                                                                  | Purpose                                                                    |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_FIREBASE_*`                                                                  | Firebase web-app configuration                                             |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`                                                          | Primary LLM (default `gemini-3.8-flash`)                                   |
+| `GROQ_API_KEY`, `GROQ_MODEL`                                                              | Fallback LLM (Qwen models only)                                            |
+| `LLM_TIMEOUT_MS`, `LLM_MAX_RETRIES`                                                       | Per-call timeout and retries                                               |
+| `EXTRACT_MAX_WINDOWS`, `EXTRACT_WINDOW_CHARS`, `EXTRACT_CONCURRENCY`, `EXTRACT_BUDGET_MS` | Per-document extraction limits                                             |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL`                                                     | Optional: emailing reports                                                 |
+| `INGEST_SECRET`, `ENABLE_ADMIN_INGEST`                                                    | Optional developer ingest console                                          |
+| `DPR_IQ_DEV_AUTH_BYPASS=1`                                                                | Local development without Firebase credentials only; ignored in production |
 
 ### Useful commands
 
@@ -198,11 +201,9 @@ docs/                 rule-pack review sheet
 
 ## 13. Team
 
-> Replace with your team name, members and roles, plus the demo video / live URL.
-
-| Name | Role |
-| --- | --- |
-| _Your name_ | _e.g. Full-stack, AI pipeline_ |
+| Name        | Role       |
+| ----------- | ---------- |
+| Harsh Yadav | Full-stack |
 
 ---
 
