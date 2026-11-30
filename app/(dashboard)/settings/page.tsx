@@ -62,7 +62,8 @@ export default function SettingsPage() {
           <div className="rounded-lg border border-border bg-background p-3.5">
             <p className="font-semibold text-foreground">Primary LLM</p>
             <p className="text-indigo-400 mt-0.5">
-              Google Gemini ({process.env.NEXT_PUBLIC_GEMINI_MODEL ?? "gemini-2.0-flash"})
+              Google Gemini (
+              {process.env.NEXT_PUBLIC_GEMINI_MODEL ?? "gemini-3.8-flash"})
             </p>
             <p className="text-muted mt-1">
               Structured JSON extraction &amp; IRC technical auditing
@@ -71,7 +72,8 @@ export default function SettingsPage() {
           <div className="rounded-lg border border-border bg-background p-3.5">
             <p className="font-semibold text-foreground">Automatic Fallback</p>
             <p className="text-violet-400 mt-0.5">
-              Groq Qwen ({process.env.NEXT_PUBLIC_GROQ_MODEL ?? "qwen/qwen3.8-27b"})
+              Groq Qwen (
+              {process.env.NEXT_PUBLIC_GROQ_MODEL ?? "qwen/qwen3.8-27b"})
             </p>
             <p className="text-muted mt-1">
               High-speed Qwen failover + deterministic IRC rule checks
