@@ -48,6 +48,19 @@ export default function DashboardLayout({
         <main className="flex-1 overflow-y-auto px-6 py-7">
           <PageTransition>{children}</PageTransition>
         </main>
+        <footer className="print:hidden shrink-0 border-t border-border bg-surface px-6 py-2 text-[11px] text-muted flex items-center justify-between gap-4">
+          <span className="truncate">
+            DPR-IQ · NHAI Innovation Hackathon 8.0 · Decision-support prototype: all findings are for officer review
+          </span>
+          <a
+            href="https://vybex-dev.vercel.app"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="whitespace-nowrap hover:opacity-80 transition-opacity"
+          >
+            Powered by <span className="pbv-wordmark">VYBEX</span>
+          </a>
+        </footer>
       </div>
       <CommandPalette />
       <ShortcutsModal />

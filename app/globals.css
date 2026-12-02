@@ -278,6 +278,32 @@ dialog.ai-drawer-popover:is(:popover-open, .\:popover-open):where(:not([data-clo
 }
 
 /* ─── Print / PDF Export ─────────────────────────────────────────────────────── */
+/* ── "Powered by VYBEX" wordmark (animated gradient) ── */
+@keyframes vybex-holo-shift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+.pbv-wordmark {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #8e75ff; /* fallback if background-clip: text is unsupported */
+  background-image: linear-gradient(
+    135deg,
+    oklch(0.65 0.22 295) 0%,
+    oklch(0.72 0.22 340) 30%,
+    oklch(0.85 0.16 200) 60%,
+    oklch(0.88 0.18 130) 100%
+  );
+  background-size: 200% 200%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: vybex-holo-shift 8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pbv-wordmark { animation: none; }
+}
+
 @media print {
   aside,
   header,
