@@ -14,6 +14,11 @@ _Every page reviewed. Every discrepancy flagged. Every claim backed by evidence.
 
 ---
 
+> ### Judges: try it in one click
+> Open the app and press **"Explore live demo (no login)"** on the sign-in page. It opens a shared test workspace preloaded with the **NH-753B** sample project, so you can see the dashboard, validation, map, review workflow and reports straight away. No Google account is needed.
+>
+> **Live demo:** https://dpr-iq.vercel.app
+
 ## 1. The problem
 
 A National Highway DPR runs to thousands of pages: reports, technical schedules, BOQs, cost estimates and alignment files. Review is largely manual and sample-based, so:
@@ -118,7 +123,7 @@ A deeper write-up (validation logic, limits) is in [`ARCHITECTURE.md`](ARCHITECT
 
 ## 8. Getting started
 
-**Prerequisites:** Node.js 20+, a Firebase project (Google sign-in enabled, Firestore), and a Gemini API key. A Groq key is optional (fallback).
+**Prerequisites:** Node.js 20+, a Firebase project (Google **and Email/Password** sign-in enabled, Firestore), and a Gemini API key. A Groq key is optional (fallback).
 
 ```bash
 git clone https://github.com/vybex-dev/dpr-iq.git && cd dpr-iq
@@ -133,6 +138,10 @@ Deploy the security rules once:
 firebase deploy --only firestore:rules,storage
 ```
 
+### Judge / demo access
+
+The sign-in page has an **Explore live demo (no login)** button. It signs in to a shared account (`judge@dpr-iq.demo` by default, created on first use) and loads the NH-753B sample project once. The credentials are public by design and the account only holds sample data. To enable it, turn on the **Email/Password** provider in Firebase Console → Authentication → Sign-in method. Because the account is shared, all judges see the same workspace.
+
 ### Environment variables
 
 | Variable                                                                                  | Purpose                                                                    |
@@ -143,6 +152,7 @@ firebase deploy --only firestore:rules,storage
 | `LLM_TIMEOUT_MS`, `LLM_MAX_RETRIES`                                                       | Per-call timeout and retries                                               |
 | `EXTRACT_MAX_WINDOWS`, `EXTRACT_WINDOW_CHARS`, `EXTRACT_CONCURRENCY`, `EXTRACT_BUDGET_MS` | Per-document extraction limits                                             |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`                                                     | Optional: emailing reports                                                 |
+| `NEXT_PUBLIC_DEMO_EMAIL`, `NEXT_PUBLIC_DEMO_PASSWORD`                                     | Optional: credentials of the shared judge/demo account (defaults built in) |
 | `INGEST_SECRET`, `ENABLE_ADMIN_INGEST`                                                    | Optional developer ingest console                                          |
 | `DPR_IQ_DEV_AUTH_BYPASS=1`                                                                | Local development without Firebase credentials only; ignored in production |
 
@@ -158,10 +168,10 @@ npm run build
 
 ## 9. Demo walkthrough (about 3 minutes)
 
-1. **Sign in** and open the seeded **NH-753B** project (or create one and upload Schedule A, Schedule B, the DPR report and the BOQ).
+1. **Sign in** with **Explore live demo (no login)** (or Google) and open the seeded **NH-753B** project. To start from scratch, create a project and upload Schedule A, Schedule B, the DPR report and the BOQ.
 2. **Run extraction** on each document and watch tables, chainages, structures and parameters appear.
 3. **Run validation.** Findings stream in by stage: completeness → technical → schedule → quantity.
-4. **Open a finding.** The evidence view shows the source PDF page, the extracted value, the required value, the clause and a suggested action.
+4. **Open a finding.** The evidence view shows the source PDF page (or, when the original PDF is not stored, the page text saved at parse time with the quoted evidence highlighted), the extracted value, the required value, the clause and a suggested action.
 5. **Map view.** Inspect the alignment and the curves flagged from the KMZ.
 6. **Review as an officer.** Accept, reject or edit a finding with a note.
 7. **Generate the audit report** and export it (Excel, CSV, JSON, Markdown or print to PDF) or share a link.
@@ -189,6 +199,8 @@ docs/                 rule-pack review sheet
 - **The IRC rule pack is a draft.** Limits and clause numbers were transcribed manually and must be verified by a highway engineer; see `docs/RULE_PACK_REVIEW.md`.
 - **Large documents are sampled.** Extraction is bounded by window count and a time budget; coverage is reported per document and raised through `EXTRACT_*` settings.
 - **Drawings / GADs are not interpreted.** Only text and tables are analysed.
+- **Source PDFs are not stored for the demo project.** The evidence view falls back to the stored page text. To show the original PDF page, place the sample PDFs where `/api/documents/pdf` can read them (the NHAI folder layout next to the project when running locally).
+- **The shared demo account is open to every reviewer**, so changes one judge makes are visible to the others.
 - **Share links** are stored in a temporary folder and are not durable on serverless hosting without a database.
 
 ## 12. Roadmap
@@ -208,5 +220,6 @@ docs/                 rule-pack review sheet
 ---
 
 <div align="center">
-<sub>DPR-IQ is a decision-support prototype. All machine-generated findings are for review by NHAI officers and domain experts.</sub>
+<sub>DPR-IQ is a decision-support prototype. All machine-generated findings are for review by NHAI officers and domain experts.</sub><br/>
+<sub>Powered by <a href="https://vybex-dev.vercel.app">VYBEX</a></sub>
 </div>
