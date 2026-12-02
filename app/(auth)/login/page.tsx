@@ -21,7 +21,7 @@ const FEATURES = [
   {
     icon: FileText,
     title: "Multi-Document Intelligence",
-    desc: "Ingests DPRs, Schedules A–D, BOQs, and alignment drawings in one pass.",
+    desc: "Ingests DPRs, Schedules A–D, BOQs, and KMZ/KML alignment files in one pass.",
   },
   {
     icon: CheckCircle2,
@@ -158,9 +158,9 @@ export default function LoginPage() {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ ...APPLE_SHEET_SPRING, delay: 0.04 }}
-        className="flex flex-1 flex-col items-center justify-center px-6 py-12"
+        className="flex flex-1 flex-col items-center px-6 pt-12 pb-4"
       >
-        <div className="w-full max-w-sm space-y-8">
+        <div className="w-full max-w-sm space-y-8 my-auto">
           <div className="lg:hidden flex items-center gap-2.5 justify-center">
             <div className="h-9 w-9 rounded-xl bg-foreground text-background flex items-center justify-center">
               <Compass className="h-4.5 w-4.5 stroke-[2.2]" />
@@ -235,6 +235,18 @@ export default function LoginPage() {
             reviewers only.
           </p>
         </div>
+
+        <footer className="mt-8 w-full max-w-xl border-t border-border pt-3 text-[11px] text-muted flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <span>DPR-IQ · NHAI Innovation Hackathon 8.0 · Decision-support prototype</span>
+          <a
+            href="https://vybex-dev.vercel.app"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="whitespace-nowrap hover:opacity-80 transition-opacity"
+          >
+            Powered by <span className="pbv-wordmark">VYBEX</span>
+          </a>
+        </footer>
       </motion.div>
     </div>
   );
