@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { SeverityBadge } from "./SeverityBadge";
 import type { ObservationItem } from "./ObservationCard";
+import { getDocumentChunks } from "@/lib/firebase/firestore";
 import type { ProjectDocument } from "@/lib/types";
 
 interface EvidenceModalProps {
@@ -59,6 +60,25 @@ function buildSearchTerms(obs: ObservationItem): string[] {
   return Array.from(new Set(terms)).filter((t) => t.length >= 2);
 }
 
+function highlightText(text: string, terms: string[]): React.ReactNode {
+  const usable = terms
+    .filter((t) => t.length >= 3)
+    .sort((a, b) => b.length - a.length)
+    .slice(0, 12)
+    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (usable.length === 0) return text;
+  const re = new RegExp(`(${usable.join("|")})`, "gi");
+  return text.split(re).map((part, i) =>
+    i % 2 === 1 ? (
+      <mark key={i} className="rounded bg-yellow-300/60 px-0.5 text-foreground">
+        {part}
+      </mark>
+    ) : (
+      part
+    )
+  );
+}
+
 export function EvidenceModal({
   observation,
   sourceDocument,
@@ -76,6 +96,8 @@ export function EvidenceModal({
   const [scale, setScale] = useState(1.15);
   const [loadingPdf, setLoadingPdf] = useState(true);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  // When the source PDF is not available, fall back to the page text stored at parse time.
+  const [pageText, setPageText] = useState<string | null>(null);
   const [highlightBoxes, setHighlightBoxes] = useState<HighlightBox[]>([]);
   const [matchedLines, setMatchedLines] = useState<string[]>([]);
   const [canvasSize, setCanvasSize] = useState<{ w: number; h: number }>({
@@ -119,6 +141,30 @@ export function EvidenceModal({
     },
     [jumpUrl, pageNum]
   );
+
+  useEffect(() => {
+    if (!pdfError || !sourceDocument?.id) {
+      setPageText(null);
+      return;
+    }
+    let cancelled = false;
+    getDocumentChunks(sourceDocument.id)
+      .then((chunks) => {
+        if (cancelled) return;
+        const text = chunks
+          .filter((c) => c.pageNumber === pageNum)
+          .sort((a, b) => a.chunkIndex - b.chunkIndex)
+          .map((c) => c.text)
+          .join("\n");
+        setPageText(text || null);
+      })
+      .catch(() => {
+        if (!cancelled) setPageText(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pdfError, sourceDocument?.id, pageNum]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -437,8 +483,19 @@ export function EvidenceModal({
               )}
 
               {pdfError && !loadingPdf && (
-                <div className="max-w-md rounded-xl border border-border bg-surface p-6 text-center space-y-3 my-8">
-                  <p className="text-xs text-muted">{pdfError}</p>
+                <div className="w-full max-w-2xl rounded-xl border border-border bg-surface p-6 space-y-3 my-4">
+                  <p className="text-xs text-muted text-center">
+                    {pdfError}{" "}
+                    {pageText
+                      ? "Showing the page text stored when the document was parsed."
+                      : "The original PDF is not stored on this server."}
+                  </p>
+                  {pageText && (
+                    <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-surface-2 p-3 text-[11px] leading-relaxed text-foreground">
+                      {highlightText(pageText, searchTerms)}
+                    </pre>
+                  )}
+                  <div className="text-center">
                   <a
                     href={jumpUrl}
                     onClick={openSource}
@@ -449,6 +506,7 @@ export function EvidenceModal({
                     <ExternalLink className="h-3.5 w-3.5" />
                     Open PDF in New Tab
                   </a>
+                  </div>
                 </div>
               )}
 
