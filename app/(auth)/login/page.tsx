@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { signInWithGoogle } from "@/lib/firebase/auth";
+import { signInWithGoogle, signInAsDemo } from "@/lib/firebase/auth";
 import { useAuthContext } from "@/components/providers/AuthProvider";
 import { APPLE_SPRING, APPLE_SHEET_SPRING } from "@/components/ui/MotionPrimitives";
 import {
@@ -15,6 +15,7 @@ import {
   AlertCircle,
   Compass,
   ArrowUpRight,
+  PlayCircle,
 } from "lucide-react";
 
 const FEATURES = [
@@ -60,6 +61,26 @@ export default function LoginPage() {
       const msg =
         err instanceof Error ? err.message : "Sign in failed. Please try again.";
       setError(msg);
+    } finally {
+      setSigning(false);
+    }
+  }
+
+  async function handleDemoSignIn() {
+    setSigning(true);
+    setError(null);
+    try {
+      await signInAsDemo();
+      router.replace("/projects");
+    } catch (err: unknown) {
+      const code = (err as { code?: string }).code;
+      setError(
+        code === "auth/operation-not-allowed"
+          ? "Demo access needs the Email/Password provider enabled in Firebase Authentication."
+          : err instanceof Error
+            ? err.message
+            : "Demo sign in failed. Please try again."
+      );
     } finally {
       setSigning(false);
     }
@@ -228,6 +249,31 @@ export default function LoginPage() {
               </span>
               <ArrowUpRight className="h-4 w-4 text-muted group-hover:text-foreground transition-colors" />
             </motion.button>
+
+            <div className="flex items-center gap-3 text-[11px] text-muted">
+              <span className="h-px flex-1 bg-border" />
+              for judges & reviewers
+              <span className="h-px flex-1 bg-border" />
+            </div>
+
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.98 }}
+              transition={APPLE_SPRING}
+              onClick={handleDemoSignIn}
+              disabled={signing}
+              className="w-full flex items-center justify-between rounded-xl bg-primary px-4 py-3.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+            >
+              <span className="flex items-center gap-3">
+                <PlayCircle className="h-4 w-4" />
+                Explore live demo (no login)
+              </span>
+              <ArrowUpRight className="h-4 w-4" />
+            </motion.button>
+            <p className="text-[11px] text-muted text-center">
+              Opens a shared test workspace preloaded with the NH-753B sample
+              project.
+            </p>
           </div>
 
           <p className="text-[11px] text-muted leading-relaxed text-center">

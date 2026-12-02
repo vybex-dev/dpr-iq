@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { DEMO_EMAIL } from "@/lib/firebase/auth";
 import { motion } from "framer-motion";
 import {
   FolderKanban,
@@ -25,13 +26,28 @@ export default function ProjectsPage() {
   const [seedingDemo, setSeedingDemo] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const autoSeeded = useRef(false);
 
   useEffect(() => {
     if (!user) return;
     let active = true;
     setLoading(true);
     getUserProjects(user.uid)
-      .then((list) => {
+      .then(async (list) => {
+        if (!active) return;
+        // Demo/judge account: make sure the sample project exists (once).
+        if (
+          list.length === 0 &&
+          user.email === DEMO_EMAIL &&
+          !autoSeeded.current
+        ) {
+          autoSeeded.current = true;
+          try {
+            list = [await seedNH753BDemoProject(user.uid)];
+          } catch {
+            /* fall through to the manual "Load demo" button */
+          }
+        }
         if (active) setProjects(list);
       })
       .catch(() => {})
