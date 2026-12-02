@@ -18,6 +18,7 @@ import {
 import { SeverityBadge } from "./SeverityBadge";
 import type { ObservationItem } from "./ObservationCard";
 import { getDocumentChunks } from "@/lib/firebase/firestore";
+import { auth } from "@/lib/firebase/config";
 import type { ProjectDocument } from "@/lib/types";
 
 interface EvidenceModalProps {
@@ -148,11 +149,16 @@ export function EvidenceModal({
       return;
     }
     let cancelled = false;
-    getDocumentChunks(sourceDocument.id)
+    (async () => {
+      await auth.authStateReady?.();
+      // Firestore rules only allow listing chunks filtered by the owner's uid.
+      const uid = auth.currentUser?.uid ?? sourceDocument.ownerId;
+      return getDocumentChunks(sourceDocument.id, uid);
+    })()
       .then((chunks) => {
         if (cancelled) return;
-        const text = chunks
-          .filter((c) => c.pageNumber === pageNum)
+        const onPage = chunks.filter((c) => c.pageNumber === pageNum);
+        const text = (onPage.length ? onPage : chunks.length === 1 ? chunks : [])
           .sort((a, b) => a.chunkIndex - b.chunkIndex)
           .map((c) => c.text)
           .join("\n");
