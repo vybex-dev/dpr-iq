@@ -19,6 +19,18 @@ _Every page reviewed. Every discrepancy flagged. Every claim backed by evidence.
 >
 > **Live demo:** https://dpr-iq.vercel.app
 
+## Demo video
+
+<div align="center">
+
+[![DPR-IQ demo video](https://img.youtube.com/vi/OfAAjN962PM/maxresdefault.jpg)](https://www.youtube.com/watch?v=OfAAjN962PM)
+
+▶️ **[Watch the demo on YouTube](https://www.youtube.com/watch?v=OfAAjN962PM)** (about 3 minutes)
+
+</div>
+
+The video follows the [demo walkthrough](#9-demo-walkthrough-about-3-minutes): upload and extraction, streaming validation, the evidence view, the map, the officer review workflow and the audit report export.
+
 ## 1. The problem
 
 A National Highway DPR runs to thousands of pages: reports, technical schedules, BOQs, cost estimates and alignment files. Review is largely manual and sample-based, so:
